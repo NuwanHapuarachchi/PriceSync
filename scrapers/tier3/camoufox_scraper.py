@@ -76,6 +76,7 @@ async def scrape(
             url=url,
             success=not captcha,
             raw_html=html if not captcha else None,
+            http_status=200,
             load_time_ms=load_ms,
             response_size_bytes=len(html.encode("utf-8")) if html else 0,
             captcha_detected=captcha,

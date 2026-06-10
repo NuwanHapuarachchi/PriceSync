@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
 from api.dependencies import DbSession, pagination
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/prices", tags=["prices"])
 
 
 @router.get("/{sku_id}/history", response_model=list[PriceEventRead])
-def price_history(sku_id: UUID, db: DbSession, page_info: dict = pagination) -> list[PriceEvent]:
+def price_history(sku_id: UUID, db: DbSession, page_info: dict = Depends(pagination)) -> list[PriceEvent]:
     sku = db.get(Sku, sku_id)
     if not sku:
         raise HTTPException(status_code=404, detail="SKU not found")

@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +34,21 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
 
+    @model_validator(mode="after")
+    def _check_production_secrets(self) -> "Settings":
+        if self.environment.lower() == "production":
+            insecure = []
+            if self.postgres_password == "changeme":
+                insecure.append("POSTGRES_PASSWORD")
+            if self.secret_key == "changeme_32_chars_minimum_here":
+                insecure.append("SECRET_KEY")
+            if insecure:
+                raise ValueError(
+                    f"Insecure default value(s) for {', '.join(insecure)} "
+                    "cannot be used in production. Set them in .env or environment."
+                )
+        return self
+
     @property
     def database_url(self) -> str:
         return (
@@ -54,3 +70,4 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+

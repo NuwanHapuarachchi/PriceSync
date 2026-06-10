@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 RISK_THRESHOLDS = {
     "proceed": 0.25,
     "rotate": 0.50,
@@ -32,6 +36,7 @@ def get_routing_decision(features: dict) -> dict:
         else:
             risk = _fallback_risk(features)
     except Exception:
+        logger.warning("ML predictor unavailable, using rule-based fallback", exc_info=True)
         risk = _fallback_risk(features)
 
     if risk < RISK_THRESHOLDS["proceed"]:

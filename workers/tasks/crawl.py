@@ -156,9 +156,17 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str) -> dict:
         db.close()
 
 
-@celery_app.task(name="workers.tasks.crawl.crawl_sku_competitor")
-def crawl_sku_competitor(sku_id: str, competitor_url_id: str, geo: str = "US") -> dict:
-    return _process_crawl(sku_id, competitor_url_id, geo)
+@celery_app.task(
+    name="workers.tasks.crawl.crawl_sku_competitor",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=30,
+)
+def crawl_sku_competitor(self, sku_id: str, competitor_url_id: str, geo: str = "US") -> dict:
+    try:
+        return _process_crawl(sku_id, competitor_url_id, geo)
+    except Exception as exc:
+        raise self.retry(exc=exc)
 
 
 @celery_app.task(name="workers.tasks.crawl.enqueue_all_due_checks")

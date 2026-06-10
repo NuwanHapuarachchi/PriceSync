@@ -18,18 +18,32 @@ def evaluate_alerts(db: Session, price_event_id) -> list[Alert]:
     if not sku:
         return []
 
-    # Undercut: competitor materially cheaper than a reference (MVP: flag if < $50 placeholder)
-    if event.stock_status == "in_stock" and event.price_usd < Decimal("50"):
-        alert = Alert(
-            sku_id=event.sku_id,
-            alert_type="undercut",
-            domain=event.domain,
-            our_price=None,
-            competitor_price=event.price_usd,
-            diff_pct=None,
+    # Find the previous price event for the same competitor URL
+    prev_event = db.scalar(
+        select(PriceEvent)
+        .where(
+            PriceEvent.competitor_url_id == event.competitor_url_id,
+            PriceEvent.id != event.id,
+            PriceEvent.price_usd.isnot(None),
         )
-        db.add(alert)
-        created.append(alert)
+        .order_by(PriceEvent.scraped_at.desc())
+        .limit(1)
+    )
+
+    # Undercut / price drop: competitor price dropped significantly vs. last known price
+    if prev_event and prev_event.price_usd and event.price_usd < prev_event.price_usd:
+        diff_pct = ((prev_event.price_usd - event.price_usd) / prev_event.price_usd * 100)
+        if diff_pct >= Decimal("5"):
+            alert = Alert(
+                sku_id=event.sku_id,
+                alert_type="price_drop",
+                domain=event.domain,
+                our_price=prev_event.price_usd,
+                competitor_price=event.price_usd,
+                diff_pct=diff_pct.quantize(Decimal("0.01")),
+            )
+            db.add(alert)
+            created.append(alert)
 
     # Stockout opportunity: competitor out of stock
     if event.stock_status == "out_of_stock":
@@ -55,3 +69,4 @@ def get_active_alerts(db: Session, limit: int = 100) -> list[Alert]:
         .limit(limit)
     )
     return list(db.scalars(stmt))
+

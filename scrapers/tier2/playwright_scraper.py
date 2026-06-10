@@ -26,7 +26,7 @@ def _detect_captcha(html: str) -> bool:
 
 
 def _upload_screenshot(url: str, image_bytes: bytes) -> str:
-    key = f"screenshots/{date.today()}/{hashlib.md5(url.encode()).hexdigest()}.png"
+    key = f"screenshots/{date.today()}/{hashlib.sha256(url.encode()).hexdigest()[:32]}.png"
     if not settings.s3_evidence_bucket:
         return key
     import boto3

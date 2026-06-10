@@ -38,7 +38,7 @@ def encode_proxy_type(value: str | int | None) -> int:
 
 def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
     query = text(
-        f"""
+        """
         SELECT
             abs(hashtext(domain))::bigint AS domain_hash,
             COALESCE(page_type, 0) AS page_type,
@@ -69,8 +69,8 @@ def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
             captcha_signal::int,
             extraction_success::int
         FROM request_logs
-        WHERE created_at > NOW() - INTERVAL '{lookback_days} days'
+        WHERE created_at > NOW() - MAKE_INTERVAL(days => :lookback_days)
         ORDER BY created_at
         """
     )
-    return pd.read_sql(query, engine)
+    return pd.read_sql(query, engine, params={"lookback_days": lookback_days})
