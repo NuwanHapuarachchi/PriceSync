@@ -3,3 +3,14 @@ aws_region      = "ap-southeast-1"
 key_pair_name   = "pricesync-key"
 your_ip         = "203.0.113.10/32"
 deployment_mode = "mvp"
+
+# RDS PostgreSQL
+rds_instance_class          = "db.t3.micro"
+rds_engine_version          = "15"
+rds_backup_retention_period = 7
+rds_skip_final_snapshot     = true
+# postgres_password         = null  # omit to auto-generate; retrieve via: terraform output -raw postgres_password
+
+# ElastiCache Redis
+elasticache_node_type      = "cache.t3.micro"
+elasticache_engine_version = "7.1"

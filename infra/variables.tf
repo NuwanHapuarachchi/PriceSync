@@ -25,3 +25,50 @@ variable "deployment_mode" {
   description = "mvp (EC2) or prod (ECS)"
   default     = "mvp"
 }
+
+variable "postgres_db" {
+  type    = string
+  default = "pricesync"
+}
+
+variable "postgres_user" {
+  type    = string
+  default = "pricesync"
+}
+
+variable "postgres_password" {
+  type        = string
+  description = "RDS master password; leave null to auto-generate (stored in Terraform state)"
+  default     = null
+  sensitive   = true
+}
+
+variable "rds_instance_class" {
+  type    = string
+  default = "db.t3.micro"
+}
+
+variable "rds_engine_version" {
+  type    = string
+  default = "15"
+}
+
+variable "rds_backup_retention_period" {
+  type    = number
+  default = 7
+}
+
+variable "rds_skip_final_snapshot" {
+  type    = bool
+  default = true
+}
+
+variable "elasticache_node_type" {
+  type    = string
+  default = "cache.t3.micro"
+}
+
+variable "elasticache_engine_version" {
+  type    = string
+  default = "7.1"
+}
