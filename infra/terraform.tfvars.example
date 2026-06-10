@@ -1,0 +1,5 @@
+env             = "dev"
+aws_region      = "ap-southeast-1"
+key_pair_name   = "pricesync-key"
+your_ip         = "203.0.113.10/32"
+deployment_mode = "mvp"

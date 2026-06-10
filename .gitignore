@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+ml/artifacts/*.joblib
+node_modules/
+dashboard/dist/
+.pytest_cache/
+.coverage
+htmlcov/
+pgdata/
+redisdata/
+.terraform/
+*.tfstate*
+.DS_Store

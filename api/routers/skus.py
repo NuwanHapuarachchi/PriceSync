@@ -1,0 +1,127 @@
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from api.dependencies import DbSession
+from api.models.competitor_url import CompetitorUrl
+from api.models.price_event import PriceEvent
+from api.models.sku import Sku
+from api.schemas.sku import (
+    CompetitorPriceSummary,
+    CompetitorUrlCreate,
+    CompetitorUrlRead,
+    SkuCreate,
+    SkuRead,
+    SkuWithPrices,
+)
+
+router = APIRouter(prefix="/skus", tags=["skus"])
+
+
+@router.post("", response_model=SkuRead, status_code=status.HTTP_201_CREATED)
+def create_sku(payload: SkuCreate, db: DbSession) -> Sku:
+    sku = Sku(
+        internal_sku=payload.internal_sku,
+        product_name=payload.product_name,
+        target_geos=payload.target_geos,
+    )
+    db.add(sku)
+    db.flush()
+
+    for url_data in payload.competitor_urls:
+        db.add(
+            CompetitorUrl(
+                sku_id=sku.id,
+                domain=url_data.domain,
+                url=url_data.url,
+                geo=url_data.geo,
+            )
+        )
+
+    db.commit()
+    db.refresh(sku)
+    return db.scalar(select(Sku).options(selectinload(Sku.competitor_urls)).where(Sku.id == sku.id))
+
+
+@router.get("", response_model=list[SkuWithPrices])
+def list_skus(db: DbSession) -> list[SkuWithPrices]:
+    skus = db.scalars(select(Sku).options(selectinload(Sku.competitor_urls))).all()
+    results: list[SkuWithPrices] = []
+
+    for sku in skus:
+        competitors: list[CompetitorPriceSummary] = []
+        for curl in sku.competitor_urls:
+            latest = db.scalar(
+                select(PriceEvent)
+                .where(PriceEvent.competitor_url_id == curl.id)
+                .order_by(PriceEvent.scraped_at.desc())
+                .limit(1)
+            )
+            if latest:
+                competitors.append(
+                    CompetitorPriceSummary(
+                        domain=latest.domain,
+                        url=latest.url,
+                        price=latest.price,
+                        currency=latest.currency,
+                        stock_status=latest.stock_status,
+                        shipping_cost=latest.shipping_cost,
+                        total_landed=latest.total_landed,
+                        geo=latest.geo,
+                        confidence=latest.confidence,
+                        scraped_at=latest.scraped_at,
+                        tier_used=latest.tier_used,
+                        proxy_type=latest.proxy_type,
+                    )
+                )
+            else:
+                competitors.append(
+                    CompetitorPriceSummary(domain=curl.domain, url=curl.url, geo=curl.geo)
+                )
+
+        results.append(
+            SkuWithPrices(
+                sku_id=sku.id,
+                internal_sku=sku.internal_sku,
+                product_name=sku.product_name,
+                competitors=competitors,
+            )
+        )
+    return results
+
+
+@router.delete("/{sku_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_sku(sku_id: UUID, db: DbSession) -> None:
+    sku = db.get(Sku, sku_id)
+    if not sku:
+        raise HTTPException(status_code=404, detail="SKU not found")
+    db.delete(sku)
+    db.commit()
+
+
+@router.post("/{sku_id}/urls", response_model=CompetitorUrlRead, status_code=status.HTTP_201_CREATED)
+def add_competitor_url(sku_id: UUID, payload: CompetitorUrlCreate, db: DbSession) -> CompetitorUrl:
+    sku = db.get(Sku, sku_id)
+    if not sku:
+        raise HTTPException(status_code=404, detail="SKU not found")
+
+    curl = CompetitorUrl(
+        sku_id=sku_id,
+        domain=payload.domain,
+        url=payload.url,
+        geo=payload.geo,
+    )
+    db.add(curl)
+    db.commit()
+    db.refresh(curl)
+    return curl
+
+
+@router.get("/{sku_id}/urls", response_model=list[CompetitorUrlRead])
+def list_competitor_urls(sku_id: UUID, db: DbSession) -> list[CompetitorUrl]:
+    sku = db.get(Sku, sku_id)
+    if not sku:
+        raise HTTPException(status_code=404, detail="SKU not found")
+    return list(db.scalars(select(CompetitorUrl).where(CompetitorUrl.sku_id == sku_id)))
