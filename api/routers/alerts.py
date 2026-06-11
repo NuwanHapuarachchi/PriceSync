@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from api.dependencies import DbSession
 from api.models.alert import Alert
@@ -11,8 +11,11 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
 
 
 @router.get("", response_model=list[AlertRead])
-def list_alerts(db: DbSession) -> list[Alert]:
-    return get_active_alerts(db)
+def list_alerts(
+    db: DbSession,
+    include_dismissed: bool = Query(False),
+) -> list[Alert]:
+    return get_active_alerts(db, include_dismissed=include_dismissed)
 
 
 @router.patch("/{alert_id}", response_model=AlertRead)

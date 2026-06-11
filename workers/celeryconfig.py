@@ -1,3 +1,9 @@
+"""Celery configuration.
+
+Fixes WRK-7: task_ignore_result + result_expires.
+Fixes WRK-8: acks_late for crash safety.
+"""
+
 from celery.schedules import crontab
 
 from api.config import settings
@@ -12,6 +18,13 @@ enable_utc = True
 worker_prefetch_multiplier = 1
 beat_scheduler = "redbeat.RedBeatScheduler"
 redbeat_redis_url = settings.redis_url
+
+# WRK-7: don't store results unless explicitly needed — saves Redis memory
+task_ignore_result = True
+result_expires = 3600  # 1 hour expiry for any results that are stored
+
+# WRK-8: acknowledge tasks after completion, not before — prevents task loss on OOM-kill
+task_acks_late = True
 
 beat_schedule = {
     "nightly-ml-retrain": {

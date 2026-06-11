@@ -16,13 +16,14 @@ def _make_manager() -> tuple[SessionManager, MagicMock]:
 class TestGetOrCreate:
     def test_creates_new_session(self):
         mgr, mock_redis = _make_manager()
+        mock_redis.set.return_value = True  # SET NX succeeded
         session = mgr.get_or_create("newegg.com", "US", "user", "pass")
         assert "session_id" in session
         assert len(session["session_id"]) == 8
         assert session["request_count"] == 0
         assert session["domain"] == "newegg.com"
         assert session["geo"] == "US"
-        mock_redis.setex.assert_called_once()
+        mock_redis.set.assert_called_once()
 
     def test_reuses_valid_session(self):
         mgr, mock_redis = _make_manager()
@@ -48,6 +49,7 @@ class TestGetOrCreate:
             "geo": "US",
         }
         mock_redis.get.return_value = json.dumps(existing).encode()
+        mock_redis.set.return_value = True
         session = mgr.get_or_create("newegg.com", "US", "user", "pass")
         assert session["session_id"] != "old12345"
         assert session["request_count"] == 0
@@ -62,13 +64,22 @@ class TestGetOrCreate:
             "geo": "US",
         }
         mock_redis.get.return_value = json.dumps(existing).encode()
+        mock_redis.set.return_value = True
         session = mgr.get_or_create("newegg.com", "US", "user", "pass")
         assert session["session_id"] != "old12345"
 
 
 class TestIncrement:
-    def test_increments_request_count(self):
+    def test_increments_request_count_via_eval(self):
         mgr, mock_redis = _make_manager()
+        mgr.increment("newegg.com", "US")
+        mock_redis.eval.assert_called_once()
+        assert "proxy_session:newegg.com:US" in mock_redis.eval.call_args[0]
+
+    def test_fallback_increment_when_eval_fails(self):
+        import redis
+        mgr, mock_redis = _make_manager()
+        mock_redis.eval.side_effect = redis.RedisError("Lua error")
         existing = {
             "session_id": "abc12345",
             "created_at": time.time(),
@@ -79,16 +90,9 @@ class TestIncrement:
         mock_redis.get.return_value = json.dumps(existing).encode()
         mock_redis.ttl.return_value = 3000
         mgr.increment("newegg.com", "US")
-        # Should have called setex with updated session
-        call_args = mock_redis.setex.call_args
-        updated = json.loads(call_args[0][2])
+        mock_redis.setex.assert_called_once()
+        updated = json.loads(mock_redis.setex.call_args[0][2])
         assert updated["request_count"] == 6
-
-    def test_noop_when_no_session(self):
-        mgr, mock_redis = _make_manager()
-        mock_redis.get.return_value = None
-        mgr.increment("newegg.com", "US")
-        mock_redis.setex.assert_not_called()
 
 
 class TestRetire:

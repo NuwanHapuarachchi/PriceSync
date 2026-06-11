@@ -6,13 +6,25 @@ import type {
   RiskScore,
   RoutingDecision,
   HealthStatus,
+  ScreenshotUrl,
 } from "./types";
 
-const BASE = "/api/v1";
+// SS-5/F-2 fix: support VITE_API_URL for pointing frontend at cloud backend
+const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  // SEC-1: include API key header if configured
+  const apiKey = import.meta.env.VITE_API_KEY;
+  if (apiKey) {
+    headers["X-API-Key"] = apiKey;
+  }
+
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: { ...headers, ...options?.headers },
     ...options,
   });
   if (!res.ok) {
@@ -32,10 +44,19 @@ export function fetchSkus(): Promise<SkuWithPrices[]> {
 export function createSku(payload: {
   internal_sku: string;
   product_name?: string;
+  our_price?: number;
   target_geos?: string[];
   competitor_urls?: { domain: string; url: string; geo?: string }[];
 }) {
   return request("/skus", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateSku(skuId: string, payload: {
+  product_name?: string;
+  our_price?: number;
+  target_geos?: string[];
+}) {
+  return request(`/skus/${skuId}`, { method: "PATCH", body: JSON.stringify(payload) });
 }
 
 export function deleteSku(skuId: string) {
@@ -44,8 +65,8 @@ export function deleteSku(skuId: string) {
 
 // ── Alerts ──
 
-export function fetchAlerts(): Promise<AlertRead[]> {
-  return request("/alerts");
+export function fetchAlerts(includeDismissed = false): Promise<AlertRead[]> {
+  return request(`/alerts${includeDismissed ? "?include_dismissed=true" : ""}`);
 }
 
 export function dismissAlert(alertId: string, dismissed = true): Promise<AlertRead> {
@@ -61,8 +82,8 @@ export function fetchPriceHistory(skuId: string): Promise<PriceEventRead[]> {
   return request(`/prices/${skuId}/history`);
 }
 
-export function fetchLatestPrices(): Promise<SkuWithPrices[]> {
-  return request("/prices/latest");
+export function fetchScreenshotUrl(eventId: string): Promise<ScreenshotUrl> {
+  return request(`/screenshots/${eventId}`);
 }
 
 // ── Jobs ──
@@ -86,12 +107,6 @@ export function fetchRiskScores(): Promise<RiskScore[]> {
 
 export function fetchRoutingHistory(limit = 50): Promise<RoutingDecision[]> {
   return request(`/ml/routing-history?limit=${limit}`);
-}
-
-// ── Proxy ──
-
-export function fetchProxyUsage(): Promise<Record<string, unknown>> {
-  return request("/proxy/usage");
 }
 
 // ── Health ──

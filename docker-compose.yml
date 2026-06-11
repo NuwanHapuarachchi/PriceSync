@@ -1,6 +1,8 @@
+# Fixes INF-C1: service-level env overrides so containers use internal hostnames.
+# Fixes ML-3: shared ml_artifacts volume for model reloading across containers.
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:15-alpine  # Aligned with RDS version (was 16, but RDS is 15)
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-pricesync}
       POSTGRES_USER: ${POSTGRES_USER:-pricesync}
@@ -32,8 +34,14 @@ services:
       context: .
       dockerfile: Dockerfile.api
     env_file: .env
+    # INF-C1 fix: override hostnames to use Docker service names
+    environment:
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "8000:8000"
+    volumes:
+      - ml_artifacts:/app/ml/artifacts  # ML-3: shared model artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +56,12 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     env_file: .env
+    # INF-C1 fix: override hostnames to use Docker service names
+    environment:
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ml_artifacts:/app/ml/artifacts  # ML-3: shared model artifacts
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +74,12 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     env_file: .env
+    # INF-C1 fix: override hostnames to use Docker service names
+    environment:
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ml_artifacts:/app/ml/artifacts  # ML-3: shared model artifacts
     depends_on:
       redis:
         condition: service_healthy
@@ -68,3 +88,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  ml_artifacts:  # ML-3: named volume for model artifacts

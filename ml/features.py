@@ -1,7 +1,18 @@
+"""ML feature definitions and training data loader.
+
+Fixes ML-1: removes target-leaked features (http_status, captcha_signal, load_time_ms, response_size_bytes).
+Fixes ML-2: uses deterministic hash (md5-based) consistent with serving code.
+Fixes ML-5: COALESCE for cold-start domain NULLs to match serving default 0.2.
+"""
+
+import hashlib
+
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+# ML-1 fix: removed post-response features that leak the target label
+# (http_status, captcha_signal, load_time_ms, response_size_bytes)
 FEATURE_COLS = [
     "domain_hash",
     "page_type",
@@ -12,10 +23,6 @@ FEATURE_COLS = [
     "hour_of_day",
     "prior_block_rate_7d",
     "prior_captcha_rate_7d",
-    "load_time_ms",
-    "response_size_bytes",
-    "http_status",
-    "captcha_signal",
 ]
 
 TARGET_COL = "extraction_success"
@@ -36,11 +43,21 @@ def encode_proxy_type(value: str | int | None) -> int:
     return PROXY_TYPE_ENCODING.get(value, 0)
 
 
+def deterministic_hash(s: str) -> int:
+    """ML-2 fix: deterministic hash consistent across processes/runs.
+
+    Uses MD5 (not Python hash() which is randomized per PYTHONHASHSEED).
+    Must match the serving-side implementation in crawl.py.
+    """
+    return int(hashlib.md5(s.encode()).hexdigest(), 16) % (10**9)
+
+
 def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
+    # ML-2 fix: uses md5-based hash for domain/geo to match serving code
     query = text(
         """
         SELECT
-            abs(hashtext(domain))::bigint AS domain_hash,
+            ('x' || left(md5(domain), 8))::bit(32)::int::bigint AS domain_hash,
             COALESCE(page_type, 0) AS page_type,
             CASE proxy_type
                 WHEN 'residential_rotating' THEN 0
@@ -49,24 +66,24 @@ def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
                 WHEN 'residential_sticky_camoufox' THEN 2
                 ELSE 0
             END AS proxy_type,
-            COALESCE(abs(hashtext(geo_country_code)), 0)::bigint AS geo_country_code,
+            COALESCE(('x' || left(md5(COALESCE(geo_country_code, 'US')), 8))::bit(32)::int::bigint, 0) AS geo_country_code,
             COALESCE(session_request_n, 0) AS session_request_n,
             COALESCE(session_age_minutes, 0) AS session_age_minutes,
             EXTRACT(HOUR FROM created_at)::int AS hour_of_day,
-            AVG(CASE WHEN NOT extraction_success THEN 1.0 ELSE 0.0 END)
-                OVER (PARTITION BY domain, proxy_type
-                      ORDER BY created_at
-                      ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING)
-                AS prior_block_rate_7d,
-            AVG(CASE WHEN captcha_signal THEN 1.0 ELSE 0.0 END)
-                OVER (PARTITION BY domain, proxy_type
-                      ORDER BY created_at
-                      ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING)
-                AS prior_captcha_rate_7d,
-            COALESCE(load_time_ms, 0) AS load_time_ms,
-            COALESCE(response_size_bytes, 0) AS response_size_bytes,
-            COALESCE(http_status, 0) AS http_status,
-            captcha_signal::int,
+            COALESCE(
+                AVG(CASE WHEN NOT extraction_success THEN 1.0 ELSE 0.0 END)
+                    OVER (PARTITION BY domain, proxy_type
+                          ORDER BY created_at
+                          ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING),
+                0.2
+            ) AS prior_block_rate_7d,
+            COALESCE(
+                AVG(CASE WHEN captcha_signal THEN 1.0 ELSE 0.0 END)
+                    OVER (PARTITION BY domain, proxy_type
+                          ORDER BY created_at
+                          ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING),
+                0.0
+            ) AS prior_captcha_rate_7d,
             extraction_success::int
         FROM request_logs
         WHERE created_at > NOW() - MAKE_INTERVAL(days => :lookback_days)

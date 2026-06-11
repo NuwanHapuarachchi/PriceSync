@@ -1,24 +1,20 @@
-"""Tier 3 Camoufox scraper — optional heavy dependency."""
+"""Tier 3 Camoufox scraper — optional heavy dependency.
 
+Fixes SCR-13/B9: captures real page.goto() response status instead of hardcoding 200.
+Fixes SS-3a/SCR-3: uses structured ProxyConfig.playwright_dict for proxy auth.
+Uses shared captcha signals (SCR-6).
+"""
+
+import logging
 import time
 
 from api.config import settings
 from proxy.proxy_builder import build_sticky_proxy
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
+from scrapers.captcha_signals import detect_captcha
 
-CAPTCHA_SIGNALS = [
-    "cf-turnstile",
-    "challenge-form",
-    "checking if the site",
-    "please enable js",
-    "verification required",
-]
-
-
-def _detect_captcha(html: str) -> bool:
-    lower = html.lower()
-    return any(signal in lower for signal in CAPTCHA_SIGNALS)
+logger = logging.getLogger(__name__)
 
 
 async def scrape(
@@ -43,7 +39,7 @@ async def scrape(
         else {"session_id": None}
     )
 
-    proxy_url, sid = build_sticky_proxy(
+    proxy_config, sid = build_sticky_proxy(
         settings.torch_username,
         settings.torch_password,
         country=geo,
@@ -51,22 +47,27 @@ async def scrape(
     )
 
     launch_kwargs: dict = {"headless": True, "os": "windows", "humanize": True}
-    if proxy_url and settings.torch_username:
-        launch_kwargs["proxy"] = {"server": proxy_url}
+    # SS-3a fix: use structured proxy dict for Camoufox (same as Playwright format)
+    if proxy_config and settings.torch_username:
+        launch_kwargs["proxy"] = proxy_config.playwright_dict
 
     start = time.time()
     try:
         async with AsyncCamoufox(**launch_kwargs) as browser:
             page = await browser.new_page()
-            await page.goto(url, wait_until="networkidle", timeout=60_000)
+            response = await page.goto(url, wait_until="networkidle", timeout=60_000)
             await page.wait_for_timeout(2000)
 
             load_ms = int((time.time() - start) * 1000)
             html = await page.content()
-            captcha = _detect_captcha(html)
+
+            # SCR-13 fix: capture real response status instead of hardcoding 200
+            status = response.status if response else None
+            captcha = detect_captcha(html, http_status=status)
+
+            # Screenshot upload (reuse playwright's uploader, with SCR-14 safety)
             screenshot_bytes = await page.screenshot()
             from scrapers.tier2.playwright_scraper import _upload_screenshot
-
             s3_key = _upload_screenshot(url, screenshot_bytes)
 
         if session_mgr and sid:
@@ -74,9 +75,9 @@ async def scrape(
 
         return ScrapeResult(
             url=url,
-            success=not captcha,
-            raw_html=html if not captcha else None,
-            http_status=200,
+            success=status == 200 and not captcha,
+            raw_html=html if (status == 200 and not captcha) else None,
+            http_status=status,
             load_time_ms=load_ms,
             response_size_bytes=len(html.encode("utf-8")) if html else 0,
             captcha_detected=captcha,

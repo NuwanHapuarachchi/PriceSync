@@ -46,8 +46,16 @@ class CompetitorUrlRead(BaseModel):
 class SkuCreate(BaseModel):
     internal_sku: str
     product_name: str | None = None
+    our_price: float | None = None  # CORR-1: add our_price for real undercut detection
     target_geos: list[str] = Field(default_factory=lambda: ["US"])
     competitor_urls: list[CompetitorUrlCreate] = Field(default_factory=list)
+
+
+class SkuUpdate(BaseModel):
+    """Schema for updating a SKU (partial update)."""
+    product_name: str | None = None
+    our_price: float | None = None
+    target_geos: list[str] | None = None
 
 
 class SkuRead(BaseModel):
@@ -56,22 +64,26 @@ class SkuRead(BaseModel):
     id: UUID
     internal_sku: str
     product_name: str | None
+    our_price: float | None = None  # CORR-1
     target_geos: list[str] | None
     created_at: datetime
     competitor_urls: list[CompetitorUrlRead] = Field(default_factory=list)
 
 
+# SS-6/F-1 fix: use float instead of Decimal for all money fields
+# so Pydantic v2 serializes them as JSON numbers, not strings.
 class CompetitorPriceSummary(BaseModel):
     domain: str
     url: str
-    price: Decimal | None = None
+    price: float | None = None
     currency: str | None = None
     stock_status: str | None = None
-    shipping_cost: Decimal | None = None
-    total_landed: Decimal | None = None
+    shipping_cost: float | None = None
+    total_landed: float | None = None
     geo: str | None = None
-    confidence: Decimal | None = None
+    confidence: float | None = None
     screenshot_url: str | None = None
+    price_event_id: str | None = None  # Expose for evidence tab (F-11)
     scraped_at: datetime | None = None
     tier_used: int | None = None
     proxy_type: str | None = None
@@ -81,4 +93,5 @@ class SkuWithPrices(BaseModel):
     sku_id: UUID
     internal_sku: str
     product_name: str | None = None
+    our_price: float | None = None  # CORR-1
     competitors: list[CompetitorPriceSummary] = Field(default_factory=list)

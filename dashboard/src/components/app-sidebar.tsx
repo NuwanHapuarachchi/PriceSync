@@ -6,7 +6,6 @@ import {
   ListChecks,
   Network,
   Bot,
-  Settings,
   Activity,
 } from "lucide-react";
 import {
@@ -33,8 +32,6 @@ const infra = [
   { title: "Proxy & ML", url: "/proxy", icon: Network },
   { title: "Scrapers", url: "/scrapers", icon: Bot },
 ];
-
-const system = [{ title: "Settings", url: "/settings", icon: Settings }];
 
 export function AppSidebar() {
   const { pathname } = useLocation();
@@ -88,23 +85,6 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>System</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {system.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
-                    <Link to={item.url}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         <div className="flex items-center gap-2 px-2 py-1.5">
@@ -113,7 +93,7 @@ export function AppSidebar() {
           </div>
           <div className="flex flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-xs font-medium leading-tight">Pricing Manager</span>
-            <span className="text-[10px] text-muted-foreground leading-tight">prod · us-east-1</span>
+            <span className="text-[10px] text-muted-foreground leading-tight">ap-southeast-1</span>
           </div>
         </div>
       </SidebarFooter>

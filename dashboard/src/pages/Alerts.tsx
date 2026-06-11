@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAlerts, useDismissAlert } from "@/hooks/use-api";
-import { severityColor } from "@/lib/mocks";
+import { severityColor } from "@/lib/display";
 import { cn } from "@/lib/utils";
 import type { AlertDisplay } from "@/lib/types";
 

@@ -3,7 +3,11 @@ variable "deployment_mode" { type = string }
 variable "vpc_id" { type = string }
 variable "public_subnet_id" { type = string }
 variable "key_pair_name" { type = string }
-variable "your_ip" { type = string }
+# INF-H2 fix: make your_ip required (no more 0.0.0.0/0 default)
+variable "your_ip" {
+  type        = string
+  description = "Your IP CIDR for SSH/API access (e.g. 1.2.3.4/32). Required — no default."
+}
 variable "evidence_bucket" { type = string }
 variable "frontend_bucket" { type = string }
 
@@ -33,11 +37,12 @@ resource "aws_security_group" "pricesync" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
+  # INF-H2 fix: port 8000 restricted to team IP (was 0.0.0.0/0)
   ingress {
     from_port   = 8000
     to_port     = 8000
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.your_ip]
   }
   ingress {
     from_port   = 22
@@ -80,6 +85,13 @@ resource "aws_iam_role_policy" "s3_access" {
   })
 }
 
+# INF-H7: Attach SSM managed policy for SSM-based deploy
+resource "aws_iam_role_policy_attachment" "ssm" {
+  count      = var.deployment_mode == "mvp" ? 1 : 0
+  role       = aws_iam_role.pricesync_ec2[0].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
 resource "aws_iam_instance_profile" "pricesync" {
   count = var.deployment_mode == "mvp" ? 1 : 0
   name  = "pricesync-ec2-profile-${var.env}"
@@ -103,6 +115,18 @@ resource "aws_instance" "pricesync_mvp" {
   vpc_security_group_ids = [aws_security_group.pricesync.id]
   subnet_id              = var.public_subnet_id
   iam_instance_profile   = aws_iam_instance_profile.pricesync[0].name
+
+  # INF-H4 fix: 50 GB gp3 root volume (default 8 GiB dies under browser images)
+  root_block_device {
+    volume_size = 50
+    volume_type = "gp3"
+  }
+
+  # INF-C3 fix: IMDS hop limit 2 for containers to reach instance metadata
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
 
   user_data = templatefile("${path.module}/user-data.sh.tpl", {
     postgres_host     = var.postgres_host

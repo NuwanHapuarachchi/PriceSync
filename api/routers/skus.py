@@ -1,8 +1,14 @@
+"""SKUs router.
+
+Fixes CORR-1: adds our_price to create/update.
+Fixes F-11: exposes price_event_id in CompetitorPriceSummary.
+"""
+
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
+from sqlalchemy import func, select
+from sqlalchemy.orm import aliased, selectinload
 
 from api.dependencies import DbSession
 from api.models.competitor_url import CompetitorUrl
@@ -14,6 +20,7 @@ from api.schemas.sku import (
     CompetitorUrlRead,
     SkuCreate,
     SkuRead,
+    SkuUpdate,
     SkuWithPrices,
 )
 
@@ -25,6 +32,7 @@ def create_sku(payload: SkuCreate, db: DbSession) -> Sku:
     sku = Sku(
         internal_sku=payload.internal_sku,
         product_name=payload.product_name,
+        our_price=payload.our_price,  # CORR-1
         target_geos=payload.target_geos,
     )
     db.add(sku)
@@ -45,20 +53,56 @@ def create_sku(payload: SkuCreate, db: DbSession) -> Sku:
     return db.scalar(select(Sku).options(selectinload(Sku.competitor_urls)).where(Sku.id == sku.id))
 
 
+@router.patch("/{sku_id}", response_model=SkuRead)
+def update_sku(sku_id: UUID, payload: SkuUpdate, db: DbSession) -> Sku:
+    """Update a SKU (partial update). CORR-1: allows setting our_price."""
+    sku = db.get(Sku, sku_id)
+    if not sku:
+        raise HTTPException(status_code=404, detail="SKU not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(sku, key, value)
+
+    db.commit()
+    db.refresh(sku)
+    return db.scalar(select(Sku).options(selectinload(Sku.competitor_urls)).where(Sku.id == sku.id))
+
+
 @router.get("", response_model=list[SkuWithPrices])
 def list_skus(db: DbSession) -> list[SkuWithPrices]:
     skus = db.scalars(select(Sku).options(selectinload(Sku.competitor_urls))).all()
+    competitor_url_ids = [curl.id for sku in skus for curl in sku.competitor_urls]
+
+    latest_by_competitor: dict[UUID, PriceEvent] = {}
+    if competitor_url_ids:
+        ranked_events = (
+            select(
+                PriceEvent,
+                func.row_number()
+                .over(
+                    partition_by=PriceEvent.competitor_url_id,
+                    order_by=PriceEvent.scraped_at.desc(),
+                )
+                .label("row_n"),
+            )
+            .where(PriceEvent.competitor_url_id.in_(competitor_url_ids))
+            .subquery()
+        )
+        latest_event = aliased(PriceEvent, ranked_events)
+        latest_rows = db.scalars(select(latest_event).where(ranked_events.c.row_n == 1)).all()
+        latest_by_competitor = {
+            event.competitor_url_id: event
+            for event in latest_rows
+            if event.competitor_url_id is not None
+        }
+
     results: list[SkuWithPrices] = []
 
     for sku in skus:
         competitors: list[CompetitorPriceSummary] = []
         for curl in sku.competitor_urls:
-            latest = db.scalar(
-                select(PriceEvent)
-                .where(PriceEvent.competitor_url_id == curl.id)
-                .order_by(PriceEvent.scraped_at.desc())
-                .limit(1)
-            )
+            latest = latest_by_competitor.get(curl.id)
             if latest:
                 competitors.append(
                     CompetitorPriceSummary(
@@ -71,6 +115,7 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
                         total_landed=latest.total_landed,
                         geo=latest.geo,
                         confidence=latest.confidence,
+                        price_event_id=str(latest.id),  # F-11: expose for evidence tab
                         scraped_at=latest.scraped_at,
                         tier_used=latest.tier_used,
                         proxy_type=latest.proxy_type,
@@ -86,6 +131,7 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
                 sku_id=sku.id,
                 internal_sku=sku.internal_sku,
                 product_name=sku.product_name,
+                our_price=float(sku.our_price) if sku.our_price is not None else None,  # CORR-1
                 competitors=competitors,
             )
         )

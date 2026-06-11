@@ -36,9 +36,9 @@ class TestFallbackRisk:
         })
         assert risk == 0.8  # max(0.8, 0.75)
 
-    def test_high_prior_not_overridden(self):
+    def test_high_prior_capped_below_abort(self):
         risk = _fallback_risk({"prior_block_rate_7d": 0.9})
-        assert risk == 0.9
+        assert risk == 0.84  # SCR-7: capped below abort threshold (0.95)
 
 
 class TestRoutingDecisionProceed:

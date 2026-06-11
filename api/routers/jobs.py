@@ -1,17 +1,48 @@
+"""Jobs router — trigger crawl jobs and track their status.
+
+Fixes OPS-1: Redis-backed job status with progress counters instead of in-memory dict.
+Works correctly across multiple uvicorn workers and survives restarts.
+"""
+
 import uuid
 
+import redis
 from fastapi import APIRouter, HTTPException
 
+from api.config import settings
 from api.dependencies import DbSession
 from api.models.competitor_url import CompetitorUrl
-from api.models.sku import Sku
 from api.schemas.job import JobStatus, JobTriggerRequest
 from sqlalchemy import select
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
-# In-memory job status for MVP (production: Redis/DB)
-_job_status: dict[str, dict] = {}
+# Module-level Redis client (hoisted from per-request creation)
+_redis: redis.Redis | None = None
+
+JOB_TTL = 86400  # 24 hours
+
+
+def _get_redis() -> redis.Redis:
+    global _redis
+    if _redis is None:
+        _redis = redis.from_url(settings.redis_url, decode_responses=True)
+    return _redis
+
+
+def _job_key(job_id: str) -> str:
+    return f"pricesync:job:{job_id}"
+
+
+def update_job_progress(job_id: str) -> None:
+    """Called by crawl tasks to increment the done counter."""
+    r = _get_redis()
+    key = _job_key(job_id)
+    if r.exists(key):
+        done = r.hincrby(key, "tasks_done", 1)
+        total = int(r.hget(key, "tasks_total") or 0)
+        if total > 0 and done >= total:
+            r.hset(key, "status", "completed")
 
 
 @router.post("/trigger", response_model=JobStatus)
@@ -38,20 +69,41 @@ def trigger_jobs(payload: JobTriggerRequest, db: DbSession) -> JobStatus:
         raise HTTPException(status_code=400, detail="Provide sku_ids or set all_active=true")
 
     for sku_id, competitor_url_id, geo in pairs:
-        crawl_sku_competitor.delay(str(sku_id), str(competitor_url_id), geo or "US")
+        crawl_sku_competitor.delay(str(sku_id), str(competitor_url_id), geo or "US", job_id)
         tasks += 1
 
-    _job_status[job_id] = {"status": "enqueued", "tasks": tasks}
+    # Store job status in Redis with TTL
+    r = _get_redis()
+    key = _job_key(job_id)
+    r.hset(key, mapping={
+        "status": "enqueued",
+        "tasks_total": str(tasks),
+        "tasks_done": "0",
+    })
+    r.expire(key, JOB_TTL)
+
     return JobStatus(job_id=job_id, status="enqueued", tasks_enqueued=tasks)
 
 
 @router.get("/{job_id}", response_model=JobStatus)
 def get_job_status(job_id: str) -> JobStatus:
-    info = _job_status.get(job_id)
+    r = _get_redis()
+    key = _job_key(job_id)
+    info = r.hgetall(key)
     if not info:
         raise HTTPException(status_code=404, detail="Job not found")
+
+    tasks_total = int(info.get("tasks_total", 0))
+    tasks_done = int(info.get("tasks_done", 0))
+    status = info.get("status", "unknown")
+
+    # Derive status from progress
+    if status != "completed" and tasks_total > 0 and tasks_done > 0:
+        status = "in_progress"
+
     return JobStatus(
         job_id=job_id,
-        status=info["status"],
-        tasks_enqueued=info.get("tasks", 0),
+        status=status,
+        tasks_enqueued=tasks_total,
+        tasks_done=tasks_done,
     )

@@ -18,6 +18,9 @@ curl-cffi>=0.7.0
 selectolax>=0.3.21
 tldextract>=5.1.0
 httpx>=0.27.0
+# SS-1: Playwright and Camoufox for tier 2/3 scraping
+playwright>=1.44.0
+camoufox[geoip]>=0.4.0
 
 # ML
 xgboost>=2.0.0
