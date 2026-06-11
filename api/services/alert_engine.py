@@ -100,11 +100,8 @@ def evaluate_alerts(db: Session, price_event_id) -> list[Alert]:
     return created
 
 
-def get_active_alerts(db: Session, limit: int = 100) -> list[Alert]:
-    stmt = (
-        select(Alert)
-        .where(Alert.dismissed.is_(False))
-        .order_by(Alert.created_at.desc())
-        .limit(limit)
-    )
+def get_active_alerts(db: Session, limit: int = 100, include_dismissed: bool = False) -> list[Alert]:
+    stmt = select(Alert).order_by(Alert.created_at.desc()).limit(limit)
+    if not include_dismissed:
+        stmt = stmt.where(Alert.dismissed.is_(False))
     return list(db.scalars(stmt))

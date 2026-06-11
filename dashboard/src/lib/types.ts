@@ -105,6 +105,10 @@ export interface HealthStatus {
   };
 }
 
+export interface ScreenshotUrl {
+  url: string;
+}
+
 // ---------- UI display types ----------
 
 export type Tier = "T1" | "T2" | "T3";
@@ -119,6 +123,7 @@ export interface SkuDisplay {
   minComp: number | null;
   maxComp: number | null;
   avgComp: number | null;
+  ourPrice: number | null;
   delta: number | null;
   lastCheck: string | null;
   status: SkuStatus;

@@ -6,6 +6,7 @@ import type {
   RiskScore,
   RoutingDecision,
   HealthStatus,
+  ScreenshotUrl,
 } from "./types";
 
 // SS-5/F-2 fix: support VITE_API_URL for pointing frontend at cloud backend
@@ -64,8 +65,8 @@ export function deleteSku(skuId: string) {
 
 // ── Alerts ──
 
-export function fetchAlerts(): Promise<AlertRead[]> {
-  return request("/alerts");
+export function fetchAlerts(includeDismissed = false): Promise<AlertRead[]> {
+  return request(`/alerts${includeDismissed ? "?include_dismissed=true" : ""}`);
 }
 
 export function dismissAlert(alertId: string, dismissed = true): Promise<AlertRead> {
@@ -81,8 +82,8 @@ export function fetchPriceHistory(skuId: string): Promise<PriceEventRead[]> {
   return request(`/prices/${skuId}/history`);
 }
 
-export function fetchLatestPrices(): Promise<SkuWithPrices[]> {
-  return request("/prices/latest");
+export function fetchScreenshotUrl(eventId: string): Promise<ScreenshotUrl> {
+  return request(`/screenshots/${eventId}`);
 }
 
 // ── Jobs ──
@@ -106,12 +107,6 @@ export function fetchRiskScores(): Promise<RiskScore[]> {
 
 export function fetchRoutingHistory(limit = 50): Promise<RoutingDecision[]> {
   return request(`/ml/routing-history?limit=${limit}`);
-}
-
-// ── Proxy ──
-
-export function fetchProxyUsage(): Promise<Record<string, unknown>> {
-  return request("/proxy/usage");
 }
 
 // ── Health ──

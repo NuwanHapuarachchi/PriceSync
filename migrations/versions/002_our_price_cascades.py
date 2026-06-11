@@ -1,7 +1,7 @@
 """Add our_price to skus + cascade FKs
 
-Revision ID: 002
-Revises: 001_initial_schema
+Revision ID: 002_our_price_cascades
+Revises: 001
 Create Date: 2026-06-11
 
 Fixes CORR-1: adds our_price column to skus table.
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 # revision identifiers
 revision = "002_our_price_cascades"
-down_revision = "001_initial_schema"
+down_revision = "001"
 branch_labels = None
 depends_on = None
 

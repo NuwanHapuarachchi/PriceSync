@@ -5,6 +5,7 @@ Fixes Low: wraps Torch API errors as 502 instead of propagating raw 500s.
 
 import logging
 
+import httpx
 from fastapi import APIRouter, HTTPException
 
 from api.config import settings
@@ -21,7 +22,7 @@ async def proxy_usage() -> dict:
     try:
         client = TorchClient()
         return await client.get_usage()
-    except Exception as exc:
+    except httpx.HTTPError as exc:
         logger.warning("Torch API usage request failed: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=502,

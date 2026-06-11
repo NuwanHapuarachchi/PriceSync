@@ -7,7 +7,6 @@ import { Alerts } from "@/pages/Alerts";
 import { Jobs } from "@/pages/Jobs";
 import { Proxy } from "@/pages/Proxy";
 import { Scrapers } from "@/pages/Scrapers";
-import { Settings } from "@/pages/Settings";
 
 export function App() {
   return (
@@ -20,7 +19,6 @@ export function App() {
         <Route path="jobs" element={<Jobs />} />
         <Route path="proxy" element={<Proxy />} />
         <Route path="scrapers" element={<Scrapers />} />
-        <Route path="settings" element={<Settings />} />
       </Route>
     </Routes>
   );

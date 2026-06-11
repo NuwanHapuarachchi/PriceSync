@@ -2,7 +2,7 @@
 
 import uuid
 from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from api.services.alert_engine import evaluate_alerts, get_active_alerts
 
@@ -21,6 +21,7 @@ def _make_event(price_usd=Decimal("100"), stock_status="in_stock", competitor_ur
 def _make_sku():
     sku = MagicMock()
     sku.id = uuid.uuid4()
+    sku.our_price = None
     return sku
 
 
@@ -35,12 +36,10 @@ class TestEvaluateAlertsPriceDrop:
         db.scalar.return_value = prev_event
 
         alerts = evaluate_alerts(db, event.id)
-        # Should have created a price_drop alert
-        alert_types = [call.kwargs.get("alert_type") or call.args[0].alert_type
-                       if hasattr(call, "args") else None
-                       for call in db.add.call_args_list]
+        assert len(alerts) == 1
+        assert alerts[0].alert_type == "price_drop"
         assert db.add.called
-        assert db.commit.called
+        assert not db.commit.called
 
     def test_small_price_drop_no_alert(self):
         """A 2% price drop should NOT fire an alert (threshold is 5%)."""
@@ -52,9 +51,8 @@ class TestEvaluateAlertsPriceDrop:
         db.scalar.return_value = prev_event
 
         alerts = evaluate_alerts(db, event.id)
-        # Should NOT have committed any alerts (no add calls for price_drop)
-        # However stockout won't fire either since stock_status is in_stock
-        # So commit should not be called
+        assert alerts == []
+        assert not db.add.called
         assert not db.commit.called
 
     def test_price_increase_no_alert(self):
@@ -67,6 +65,8 @@ class TestEvaluateAlertsPriceDrop:
         db.scalar.return_value = prev_event
 
         alerts = evaluate_alerts(db, event.id)
+        assert alerts == []
+        assert not db.add.called
         assert not db.commit.called
 
 
@@ -80,8 +80,10 @@ class TestEvaluateAlertsStockout:
         db.scalar.return_value = None  # no previous event
 
         alerts = evaluate_alerts(db, event.id)
+        assert len(alerts) == 1
+        assert alerts[0].alert_type == "stockout_opportunity"
         assert db.add.called
-        assert db.commit.called
+        assert not db.commit.called
 
     def test_in_stock_no_stockout_alert(self):
         """In stock should NOT fire a stockout_opportunity alert."""
@@ -92,6 +94,8 @@ class TestEvaluateAlertsStockout:
         db.scalar.return_value = None
 
         alerts = evaluate_alerts(db, event.id)
+        assert alerts == []
+        assert not db.add.called
         assert not db.commit.called
 
 

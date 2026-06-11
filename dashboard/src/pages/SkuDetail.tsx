@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowLeft, Camera, RefreshCw } from "lucide-react";
+import { ArrowLeft, Camera, ExternalLink, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,14 +9,51 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useSkusRaw, usePriceHistory, useTriggerCrawl } from "@/hooks/use-api";
-import { statusColor } from "@/lib/mocks";
+import { useScreenshotUrl, useSkusRaw, usePriceHistory, useTriggerCrawl } from "@/hooks/use-api";
+import { statusColor } from "@/lib/display";
+import type { PriceEventRead } from "@/lib/types";
+
+function EvidenceCard({ event }: { event: PriceEventRead }) {
+  const { data, isLoading, isError } = useScreenshotUrl(event.id);
+  const screenshotUrl = data?.url;
+  const isRemoteImage = screenshotUrl?.startsWith("http");
+
+  return (
+    <div className="overflow-hidden rounded-md border border-border bg-muted/30">
+      <div className="aspect-[4/3] bg-muted/40">
+        {isLoading ? (
+          <Skeleton className="h-full w-full rounded-none" />
+        ) : isRemoteImage && screenshotUrl ? (
+          <img src={screenshotUrl} alt={`${event.domain} evidence`} className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
+            {isError ? "No screenshot stored for this event" : screenshotUrl ?? "Screenshot unavailable"}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-3 border-t border-border p-3">
+        <div className="min-w-0">
+          <div className="truncate font-mono text-xs">{event.domain}</div>
+          <div className="text-[10px] text-muted-foreground">{new Date(event.scraped_at).toLocaleString()}</div>
+        </div>
+        {screenshotUrl && (
+          <a href={screenshotUrl} target="_blank" rel="noreferrer">
+            <Button variant="ghost" size="icon" aria-label="Open evidence">
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Button>
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function SkuDetail() {
   const { skuId } = useParams<{ skuId: string }>();
   const { data: skus, isLoading: skusLoading } = useSkusRaw();
   const { data: priceHistory, isLoading: historyLoading } = usePriceHistory(skuId);
   const triggerCrawl = useTriggerCrawl();
+  const [activeTab, setActiveTab] = useState("history");
 
   const sku = skus?.find((s) => s.sku_id === skuId);
 
@@ -67,7 +105,9 @@ export function SkuDetail() {
         actions={
           <>
             <Link to="/skus"><Button variant="ghost" size="sm"><ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All SKUs</Button></Link>
-            <Button variant="outline" size="sm"><Camera className="mr-1.5 h-3.5 w-3.5" /> Evidence</Button>
+            <Button variant="outline" size="sm" onClick={() => setActiveTab("evidence")}>
+              <Camera className="mr-1.5 h-3.5 w-3.5" /> Evidence
+            </Button>
             <Button
               size="sm"
               onClick={() => triggerCrawl.mutate({ sku_ids: [skuId!] })}
@@ -87,7 +127,7 @@ export function SkuDetail() {
           <Card><CardContent className="p-4"><div className="text-xs uppercase tracking-wider text-muted-foreground">Status</div><div className="mt-1"><Badge variant="outline" className={`capitalize ${statusColor(status as "healthy" | "stale" | "paused" | "undercut")}`}>{status}</Badge></div></CardContent></Card>
         </div>
 
-        <Tabs defaultValue="history">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
             <TabsTrigger value="history">Price history</TabsTrigger>
             <TabsTrigger value="competitors">Competitors ({sku.competitors.length})</TabsTrigger>
@@ -161,13 +201,21 @@ export function SkuDetail() {
           <TabsContent value="evidence">
             <Card>
               <CardContent className="p-6">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="aspect-[4/3] rounded-md border border-border bg-gradient-to-br from-muted to-muted/40 flex items-center justify-center text-xs text-muted-foreground">
-                      Screenshot #{i + 1}
-                    </div>
-                  ))}
-                </div>
+                {historyLoading ? (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="aspect-[4/3]" />)}
+                  </div>
+                ) : (priceHistory ?? []).length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    No crawl evidence yet. Trigger a crawl to capture screenshots.
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {(priceHistory ?? []).slice(0, 12).map((event) => (
+                      <EvidenceCard key={event.id} event={event} />
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

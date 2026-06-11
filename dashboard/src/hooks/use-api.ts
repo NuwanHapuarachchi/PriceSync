@@ -4,6 +4,7 @@ import {
   fetchAlerts,
   dismissAlert as dismissAlertApi,
   fetchPriceHistory,
+  fetchScreenshotUrl,
   triggerCrawl as triggerCrawlApi,
   fetchJobStatus,
   fetchRiskScores,
@@ -48,7 +49,8 @@ function toSkuDisplay(sku: SkuWithPrices): SkuDisplay {
     minComp,
     maxComp,
     avgComp,
-    delta: null, // No "my price" in backend yet
+    ourPrice: sku.our_price,
+    delta: sku.our_price != null && minComp != null ? minComp - sku.our_price : null,
     lastCheck: latestScrape,
     status,
     competitors: sku.competitors.length,
@@ -136,17 +138,8 @@ export function useSkusRaw() {
 export function useAlerts() {
   return useQuery({
     queryKey: ["alerts"],
-    queryFn: fetchAlerts,
+    queryFn: () => fetchAlerts(true),
     select: (data) => data.map(toAlertDisplay),
-    staleTime: 15_000,
-    retry: 2,
-  });
-}
-
-export function useAlertsRaw() {
-  return useQuery({
-    queryKey: ["alerts"],
-    queryFn: fetchAlerts,
     staleTime: 15_000,
     retry: 2,
   });
@@ -158,6 +151,16 @@ export function usePriceHistory(skuId: string | undefined) {
     queryFn: () => fetchPriceHistory(skuId!),
     enabled: !!skuId,
     staleTime: 60_000,
+  });
+}
+
+export function useScreenshotUrl(eventId: string | undefined) {
+  return useQuery({
+    queryKey: ["screenshot", eventId],
+    queryFn: () => fetchScreenshotUrl(eventId!),
+    enabled: !!eventId,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
   });
 }
 

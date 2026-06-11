@@ -6,7 +6,6 @@ import {
   ListChecks,
   Network,
   Bot,
-  Settings,
   Activity,
 } from "lucide-react";
 import {
@@ -33,8 +32,6 @@ const infra = [
   { title: "Proxy & ML", url: "/proxy", icon: Network },
   { title: "Scrapers", url: "/scrapers", icon: Bot },
 ];
-
-const system = [{ title: "Settings", url: "/settings", icon: Settings }];
 
 export function AppSidebar() {
   const { pathname } = useLocation();
@@ -76,23 +73,6 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {infra.map((item) => (
-                <SidebarMenuItem key={item.url}>
-                  <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
-                    <Link to={item.url}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>System</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {system.map((item) => (
                 <SidebarMenuItem key={item.url}>
                   <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
                     <Link to={item.url}>
