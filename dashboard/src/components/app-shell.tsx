@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { useHealth } from "@/hooks/use-api";
 
 function ThemeToggle() {
   const [dark, setDark] = useState(false);
@@ -34,6 +35,11 @@ function ThemeToggle() {
 }
 
 export function AppShell({ children }: { children?: ReactNode }) {
+  // F-3 fix: drive the status badge from the real health endpoint
+  const { data: health, isError } = useHealth();
+  const isHealthy = health?.status === "ok" && !isError;
+  const envLabel = health?.environment ?? "connecting…";
+
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full bg-background">
@@ -54,9 +60,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </div>
             <div className="flex-1 md:hidden" />
             <div className="flex items-center gap-1.5">
+              {/* F-3 fix: live health status badge instead of hardcoded "production" */}
               <Badge variant="outline" className="hidden sm:inline-flex gap-1 font-mono text-[10px]">
-                <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                production
+                <span className={`h-1.5 w-1.5 rounded-full ${isHealthy ? "bg-success" : "bg-destructive"}`} />
+                {envLabel}
               </Badge>
               <ThemeToggle />
               <Button variant="ghost" size="icon" className="relative" aria-label="Alerts">
@@ -73,3 +80,4 @@ export function AppShell({ children }: { children?: ReactNode }) {
     </SidebarProvider>
   );
 }
+

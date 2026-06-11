@@ -12,6 +12,7 @@ export interface SkuRead {
   id: string;
   internal_sku: string;
   product_name: string | null;
+  our_price: number | null; // CORR-1: real undercut detection
   target_geos: string[] | null;
   created_at: string;
   competitor_urls: CompetitorUrlRead[];
@@ -28,6 +29,7 @@ export interface CompetitorPriceSummary {
   geo: string | null;
   confidence: number | null;
   screenshot_url: string | null;
+  price_event_id: string | null; // F-11: for evidence tab linking
   scraped_at: string | null;
   tier_used: number | null;
   proxy_type: string | null;
@@ -37,6 +39,7 @@ export interface SkuWithPrices {
   sku_id: string;
   internal_sku: string;
   product_name: string | null;
+  our_price: number | null; // CORR-1
   competitors: CompetitorPriceSummary[];
 }
 
@@ -75,6 +78,7 @@ export interface JobStatus {
   status: string;
   message: string | null;
   tasks_enqueued: number;
+  tasks_done: number; // OPS-1: progress tracking
 }
 
 export interface RiskScore {
@@ -94,6 +98,11 @@ export interface RoutingDecision {
 
 export interface HealthStatus {
   status: string;
+  environment?: string; // OPS-2: deep health check
+  checks?: {
+    database: string;
+    redis: string;
+  };
 }
 
 // ---------- UI display types ----------

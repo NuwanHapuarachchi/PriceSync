@@ -1,5 +1,10 @@
+"""PriceEventRead schema.
+
+Fixes SS-6/F-1: uses float for all money fields so Pydantic v2 serializes
+them as JSON numbers instead of strings.
+"""
+
 from datetime import datetime
-from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -12,14 +17,14 @@ class PriceEventRead(BaseModel):
     sku_id: UUID
     domain: str
     url: str
-    price: Decimal | None
+    price: float | None
     currency: str | None
-    price_usd: Decimal | None
+    price_usd: float | None
     stock_status: str | None
-    shipping_cost: Decimal | None
-    total_landed: Decimal | None
+    shipping_cost: float | None
+    total_landed: float | None
     geo: str | None
-    confidence: Decimal | None
+    confidence: float | None
     tier_used: int | None
     proxy_type: str | None
     scraped_at: datetime

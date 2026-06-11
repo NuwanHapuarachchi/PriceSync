@@ -113,7 +113,7 @@ export function AppSidebar() {
           </div>
           <div className="flex flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-xs font-medium leading-tight">Pricing Manager</span>
-            <span className="text-[10px] text-muted-foreground leading-tight">prod · us-east-1</span>
+            <span className="text-[10px] text-muted-foreground leading-tight">ap-southeast-1</span>
           </div>
         </div>
       </SidebarFooter>
