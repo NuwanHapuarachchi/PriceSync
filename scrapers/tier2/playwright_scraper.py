@@ -1,6 +1,12 @@
-"""Tier 2 Playwright scraper — requires playwright browsers installed."""
+"""Tier 2 Playwright scraper — requires playwright browsers installed.
+
+Fixes SS-3a/SCR-3: uses structured ProxyConfig.playwright_dict for proxy auth.
+Fixes SCR-14: screenshot upload failure does not fail the scrape.
+Uses shared captcha signals (SCR-6).
+"""
 
 import hashlib
+import logging
 import random
 import time
 from datetime import date
@@ -9,41 +15,48 @@ from api.config import settings
 from proxy.proxy_builder import build_rotating_proxy, build_sticky_proxy
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
+from scrapers.captcha_signals import detect_captcha
 
-CAPTCHA_SIGNALS = [
-    "cf-turnstile",
-    "g-recaptcha",
-    "i'm not a robot",
-    "verification required",
-    "access denied",
-    "just a moment",
-]
+logger = logging.getLogger(__name__)
+
+# Module-level boto3 client to avoid per-request creation (S12 fix)
+_s3_client = None
 
 
-def _detect_captcha(html: str) -> bool:
-    lower = html.lower()
-    return any(signal in lower for signal in CAPTCHA_SIGNALS)
+def _get_s3_client():
+    global _s3_client
+    if _s3_client is None:
+        import boto3
+        _s3_client = boto3.client(
+            "s3",
+            region_name=settings.aws_region,
+            aws_access_key_id=settings.aws_access_key_id or None,
+            aws_secret_access_key=settings.aws_secret_access_key or None,
+        )
+    return _s3_client
 
 
-def _upload_screenshot(url: str, image_bytes: bytes) -> str:
+def _upload_screenshot(url: str, image_bytes: bytes) -> str | None:
+    """Upload screenshot to S3. Returns the key on success, None on failure.
+
+    SCR-14 fix: evidence failure ≠ scrape failure — errors are caught and logged.
+    """
     key = f"screenshots/{date.today()}/{hashlib.sha256(url.encode()).hexdigest()[:32]}.png"
     if not settings.s3_evidence_bucket:
-        return key
-    import boto3
+        return None
 
-    s3 = boto3.client(
-        "s3",
-        region_name=settings.aws_region,
-        aws_access_key_id=settings.aws_access_key_id or None,
-        aws_secret_access_key=settings.aws_secret_access_key or None,
-    )
-    s3.put_object(
-        Bucket=settings.s3_evidence_bucket,
-        Key=key,
-        Body=image_bytes,
-        ContentType="image/png",
-    )
-    return key
+    try:
+        s3 = _get_s3_client()
+        s3.put_object(
+            Bucket=settings.s3_evidence_bucket,
+            Key=key,
+            Body=image_bytes,
+            ContentType="image/png",
+        )
+        return key
+    except Exception:
+        logger.warning("Screenshot upload failed for %s — continuing without evidence", url, exc_info=True)
+        return None
 
 
 async def scrape(
@@ -68,7 +81,7 @@ async def scrape(
         session = session_mgr.get_or_create(
             domain, geo or "US", settings.torch_username, settings.torch_password
         )
-        proxy_url, sid = build_sticky_proxy(
+        proxy_config, sid = build_sticky_proxy(
             settings.torch_username,
             settings.torch_password,
             country=geo,
@@ -76,14 +89,15 @@ async def scrape(
         )
         proxy_type = "isp_sticky"
     else:
-        proxy_url = build_rotating_proxy(
+        proxy_config = build_rotating_proxy(
             settings.torch_username, settings.torch_password, country=geo
         )
         proxy_type = "residential_rotating"
 
     launch_kwargs: dict = {"headless": True}
-    if proxy_url and settings.torch_username:
-        launch_kwargs["proxy"] = {"server": proxy_url}
+    # SS-3a fix: use structured proxy dict with separate server/username/password
+    if proxy_config and settings.torch_username:
+        launch_kwargs["proxy"] = proxy_config.playwright_dict
 
     start = time.time()
     try:
@@ -104,10 +118,13 @@ async def scrape(
 
             load_ms = int((time.time() - start) * 1000)
             html = await page.content()
-            captcha = _detect_captcha(html)
+            status = response.status if response else None
+            captcha = detect_captcha(html, http_status=status)
+
+            # SCR-14: screenshot upload is separate try/except
             screenshot_bytes = await page.screenshot(full_page=False)
             s3_key = _upload_screenshot(url, screenshot_bytes)
-            status = response.status if response else None
+
             await browser.close()
 
         if session_mgr and sid:

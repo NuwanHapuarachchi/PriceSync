@@ -1,3 +1,9 @@
+"""SKUs router.
+
+Fixes CORR-1: adds our_price to create/update.
+Fixes F-11: exposes price_event_id in CompetitorPriceSummary.
+"""
+
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
@@ -14,6 +20,7 @@ from api.schemas.sku import (
     CompetitorUrlRead,
     SkuCreate,
     SkuRead,
+    SkuUpdate,
     SkuWithPrices,
 )
 
@@ -25,6 +32,7 @@ def create_sku(payload: SkuCreate, db: DbSession) -> Sku:
     sku = Sku(
         internal_sku=payload.internal_sku,
         product_name=payload.product_name,
+        our_price=payload.our_price,  # CORR-1
         target_geos=payload.target_geos,
     )
     db.add(sku)
@@ -39,6 +47,22 @@ def create_sku(payload: SkuCreate, db: DbSession) -> Sku:
                 geo=url_data.geo,
             )
         )
+
+    db.commit()
+    db.refresh(sku)
+    return db.scalar(select(Sku).options(selectinload(Sku.competitor_urls)).where(Sku.id == sku.id))
+
+
+@router.patch("/{sku_id}", response_model=SkuRead)
+def update_sku(sku_id: UUID, payload: SkuUpdate, db: DbSession) -> Sku:
+    """Update a SKU (partial update). CORR-1: allows setting our_price."""
+    sku = db.get(Sku, sku_id)
+    if not sku:
+        raise HTTPException(status_code=404, detail="SKU not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(sku, key, value)
 
     db.commit()
     db.refresh(sku)
@@ -71,6 +95,7 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
                         total_landed=latest.total_landed,
                         geo=latest.geo,
                         confidence=latest.confidence,
+                        price_event_id=str(latest.id),  # F-11: expose for evidence tab
                         scraped_at=latest.scraped_at,
                         tier_used=latest.tier_used,
                         proxy_type=latest.proxy_type,
@@ -86,6 +111,7 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
                 sku_id=sku.id,
                 internal_sku=sku.internal_sku,
                 product_name=sku.product_name,
+                our_price=float(sku.our_price) if sku.our_price is not None else None,  # CORR-1
                 competitors=competitors,
             )
         )

@@ -9,6 +9,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# SS-1 / SCR-1 / INF-C2: Install Playwright and Camoufox browser dependencies
+RUN pip install --no-cache-dir playwright "camoufox[geoip]" && \
+    playwright install --with-deps chromium && \
+    python -m camoufox fetch
+
 COPY . .
 
 ENV PYTHONPATH=/app

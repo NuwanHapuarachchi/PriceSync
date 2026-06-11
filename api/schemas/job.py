@@ -13,3 +13,4 @@ class JobStatus(BaseModel):
     status: str
     message: str | None = None
     tasks_enqueued: int = 0
+    tasks_done: int = 0

@@ -5,11 +5,13 @@ import {
   dismissAlert as dismissAlertApi,
   fetchPriceHistory,
   triggerCrawl as triggerCrawlApi,
+  fetchJobStatus,
   fetchRiskScores,
   fetchRoutingHistory,
   fetchHealth,
   createSku as createSkuApi,
   deleteSku as deleteSkuApi,
+  updateSku as updateSkuApi,
 } from "@/lib/api";
 import type { SkuWithPrices, AlertRead, SkuDisplay, AlertDisplay, AlertSeverity, AlertUIType } from "@/lib/types";
 
@@ -54,11 +56,13 @@ function toSkuDisplay(sku: SkuWithPrices): SkuDisplay {
   };
 }
 
+// F-7 fix: added "stockout_opportunity" mapping
 function mapAlertType(backendType: string): AlertUIType {
   const map: Record<string, AlertUIType> = {
     price_drop: "undercut",
     undercut: "undercut",
     stockout: "stockout",
+    stockout_opportunity: "stockout",  // F-7: was unmapped, rendered as "price_spike"
     scrape_failure: "scrape_failure",
     price_spike: "price_spike",
   };
@@ -86,8 +90,13 @@ function toAlertDisplay(alert: AlertRead): AlertDisplay {
     price_spike: `Price spike${alert.domain ? ` on ${alert.domain}` : ""}`,
   };
 
-  const message = alert.diff_pct != null
-    ? `${Math.abs(alert.diff_pct).toFixed(1)}% change — competitor: $${alert.competitor_price?.toFixed(2) ?? "?"}`
+  // SS-6/F-1 fix: values are now numbers from the backend (no more .toFixed crash)
+  // but we still use Number() as a safety net for any edge cases
+  const diffPct = alert.diff_pct != null ? Number(alert.diff_pct) : null;
+  const compPrice = alert.competitor_price != null ? Number(alert.competitor_price) : null;
+
+  const message = diffPct != null
+    ? `${Math.abs(diffPct).toFixed(1)}% change — competitor: $${compPrice?.toFixed(2) ?? "?"}`
     : `Alert triggered${alert.domain ? ` for ${alert.domain}` : ""}`;
 
   return {
@@ -189,10 +198,34 @@ export function useDismissAlert() {
   });
 }
 
+// F-4 fix: trigger crawl now polls job status and invalidates queries on completion
 export function useTriggerCrawl() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: { sku_ids?: string[]; all_active?: boolean }) =>
       triggerCrawlApi(payload),
+    onSuccess: (data) => {
+      // Poll job status every 3 seconds until complete
+      const jobId = data.job_id;
+      const pollInterval = setInterval(async () => {
+        try {
+          const status = await fetchJobStatus(jobId);
+          if (status.status === "completed" || status.status === "failed") {
+            clearInterval(pollInterval);
+            // Invalidate all data queries to refresh dashboard
+            qc.invalidateQueries({ queryKey: ["skus"] });
+            qc.invalidateQueries({ queryKey: ["alerts"] });
+            qc.invalidateQueries({ queryKey: ["riskScores"] });
+            qc.invalidateQueries({ queryKey: ["routingHistory"] });
+          }
+        } catch {
+          clearInterval(pollInterval);
+        }
+      }, 3000);
+
+      // Safety: stop polling after 5 minutes regardless
+      setTimeout(() => clearInterval(pollInterval), 300_000);
+    },
   });
 }
 
@@ -202,9 +235,21 @@ export function useCreateSku() {
     mutationFn: (payload: {
       internal_sku: string;
       product_name?: string;
+      our_price?: number;
       target_geos?: string[];
       competitor_urls?: { domain: string; url: string; geo?: string }[];
     }) => createSkuApi(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["skus"] }),
+  });
+}
+
+export function useUpdateSku() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ skuId, payload }: {
+      skuId: string;
+      payload: { product_name?: string; our_price?: number; target_geos?: string[] };
+    }) => updateSkuApi(skuId, payload),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["skus"] }),
   });
 }

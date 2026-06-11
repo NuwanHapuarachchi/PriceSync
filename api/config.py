@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
 
+    # SEC-2: configurable CORS origins
+    cors_origins: str = "http://localhost:5173"
+
+    # Alert thresholds
+    price_drop_threshold_pct: float = 5.0
+
     @model_validator(mode="after")
     def _check_production_secrets(self) -> "Settings":
         if self.environment.lower() == "production":
@@ -70,4 +76,3 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
-

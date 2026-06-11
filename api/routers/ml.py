@@ -1,4 +1,9 @@
-from fastapi import APIRouter
+"""ML insights router.
+
+Fixes BUG-4: uses `is not None` instead of truthiness check for Decimal("0").
+"""
+
+from fastapi import APIRouter, Query
 from sqlalchemy import select, text
 
 from api.dependencies import DbSession
@@ -27,14 +32,15 @@ def risk_scores(db: DbSession) -> list[dict]:
 
 
 @router.get("/routing-history")
-def routing_history(db: DbSession, limit: int = 50) -> list[dict]:
+def routing_history(db: DbSession, limit: int = Query(50, ge=1, le=500)) -> list[dict]:
     decisions = db.scalars(
         select(MlRoutingDecision).order_by(MlRoutingDecision.created_at.desc()).limit(limit)
     ).all()
     return [
         {
             "id": d.id,
-            "block_risk": float(d.block_risk) if d.block_risk else None,
+            # BUG-4 fix: use `is not None` — Decimal("0") is falsy but legitimate
+            "block_risk": float(d.block_risk) if d.block_risk is not None else None,
             "action": d.action,
             "proxy_type": d.proxy_type,
             "model_version": d.model_version,

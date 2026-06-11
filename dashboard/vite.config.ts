@@ -13,7 +13,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8000",
+      // F-2 fix: allow configuring proxy target via env var
+      "/api": process.env.VITE_API_TARGET || "http://localhost:8000",
     },
   },
 });
