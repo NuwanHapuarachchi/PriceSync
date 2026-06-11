@@ -33,14 +33,15 @@ class TestEncodeProxyType:
 
 class TestFeatureColumns:
     def test_feature_cols_count(self):
-        assert len(FEATURE_COLS) == 13
+        assert len(FEATURE_COLS) == 9
 
     def test_required_columns_present(self):
         assert "domain_hash" in FEATURE_COLS
         assert "proxy_type" in FEATURE_COLS
-        assert "http_status" in FEATURE_COLS
-        assert "captcha_signal" in FEATURE_COLS
+        assert "geo_country_code" in FEATURE_COLS
         assert "prior_block_rate_7d" in FEATURE_COLS
+        assert "prior_captcha_rate_7d" in FEATURE_COLS
 
     def test_target_column(self):
         assert TARGET_COL == "extraction_success"
+

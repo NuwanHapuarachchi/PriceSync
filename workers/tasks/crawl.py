@@ -16,10 +16,11 @@ from decimal import Decimal
 
 import redis
 import tldextract
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.database import SessionLocal
 from api.models.competitor_url import CompetitorUrl
 from api.models.ml_routing_decision import MlRoutingDecision
 from api.models.price_event import PriceEvent
@@ -33,9 +34,6 @@ from scrapers.dispatcher import dispatch
 from workers import celery_app
 
 logger = logging.getLogger(__name__)
-
-engine = create_engine(settings.database_url)
-SessionLocal = sessionmaker(bind=engine)
 
 # Module-level Redis client (hoisted from per-task creation)
 _redis_client: redis.Redis | None = None

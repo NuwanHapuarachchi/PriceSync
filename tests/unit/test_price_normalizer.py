@@ -22,9 +22,9 @@ class TestNormalizePrice:
         result = normalize_price(100.0, "SGD")
         assert result == Decimal("74.0000")
 
-    def test_unknown_currency_defaults_to_1(self):
-        result = normalize_price(100.0, "JPY")
-        assert result == Decimal("100.0000")
+    def test_unknown_currency_returns_none(self):
+        result = normalize_price(100.0, "CAD")
+        assert result is None
 
     def test_none_price_returns_none(self):
         assert normalize_price(None, "USD") is None
