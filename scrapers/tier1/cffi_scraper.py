@@ -11,6 +11,7 @@ import time
 from curl_cffi.requests import AsyncSession
 
 from api.config import settings
+from proxy.credential_manager import KIND_RESIDENTIAL, resolve_proxy_credentials
 from proxy.proxy_builder import build_rotating_proxy
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
@@ -21,10 +22,9 @@ IMPERSONATE = "chrome124"
 
 
 async def scrape(url: str, geo: str | None = None, proxy_url: str | None = None) -> ScrapeResult:
-    if not proxy_url and settings.torch_username and settings.torch_password:
-        proxy_config = build_rotating_proxy(
-            settings.torch_username, settings.torch_password, country=geo
-        )
+    username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
+    if not proxy_url and username and password:
+        proxy_config = build_rotating_proxy(username, password, country=geo)
         proxy_url = proxy_config.url
     elif not proxy_url:
         # SCR-12: warn when scraping without proxy

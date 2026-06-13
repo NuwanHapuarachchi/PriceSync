@@ -12,6 +12,11 @@ import time
 from datetime import date
 
 from api.config import settings
+from proxy.credential_manager import (
+    KIND_ISP,
+    KIND_RESIDENTIAL,
+    resolve_proxy_credentials,
+)
 from proxy.proxy_builder import build_rotating_proxy, build_sticky_proxy
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
@@ -78,25 +83,23 @@ async def scrape(
 
     sid = None
     if use_sticky and session_mgr:
-        session = session_mgr.get_or_create(
-            domain, geo or "US", settings.torch_username, settings.torch_password
-        )
+        username, password = resolve_proxy_credentials(KIND_ISP)
+        session = session_mgr.get_or_create(domain, geo or "US", username, password)
         proxy_config, sid = build_sticky_proxy(
-            settings.torch_username,
-            settings.torch_password,
+            username,
+            password,
             country=geo,
             session_id=session["session_id"],
         )
         proxy_type = "isp_sticky"
     else:
-        proxy_config = build_rotating_proxy(
-            settings.torch_username, settings.torch_password, country=geo
-        )
+        username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
+        proxy_config = build_rotating_proxy(username, password, country=geo)
         proxy_type = "residential_rotating"
 
     launch_kwargs: dict = {"headless": True}
     # SS-3a fix: use structured proxy dict with separate server/username/password
-    if proxy_config and settings.torch_username:
+    if proxy_config and username:
         launch_kwargs["proxy"] = proxy_config.playwright_dict
 
     start = time.time()

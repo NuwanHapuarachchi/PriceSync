@@ -9,6 +9,7 @@ import logging
 import time
 
 from api.config import settings
+from proxy.credential_manager import KIND_RESIDENTIAL, resolve_proxy_credentials
 from proxy.proxy_builder import build_sticky_proxy
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
@@ -33,22 +34,23 @@ async def scrape(
             tier_used=3,
         )
 
+    username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
     session = (
-        session_mgr.get_or_create(domain, geo or "US", settings.torch_username, settings.torch_password)
+        session_mgr.get_or_create(domain, geo or "US", username, password)
         if session_mgr
         else {"session_id": None}
     )
 
     proxy_config, sid = build_sticky_proxy(
-        settings.torch_username,
-        settings.torch_password,
+        username,
+        password,
         country=geo,
         session_id=session.get("session_id"),
     )
 
     launch_kwargs: dict = {"headless": True, "os": "windows", "humanize": True}
     # SS-3a fix: use structured proxy dict for Camoufox (same as Playwright format)
-    if proxy_config and settings.torch_username:
+    if proxy_config and username:
         launch_kwargs["proxy"] = proxy_config.playwright_dict
 
     start = time.time()
