@@ -15,13 +15,44 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
+    # --- Proxy gateway (the host:port the scrapers actually connect through) ---
+    # These are the credentials/host for the LIVE proxy connection. If you are NOT
+    # using auto-provisioning, set torch_username/torch_password to a sub-user you
+    # created by hand in the Torch dashboard.
     torch_username: str = ""
     torch_password: str = ""
-    torch_api_key: str = ""
-    torch_host_residential: str = "resi.torchlabs.xyz"
-    torch_port_residential: int = 8888
-    torch_host_isp: str = "isp.torchlabs.xyz"
-    torch_port_isp: int = 9999
+    torch_api_key: str = ""  # reseller Bearer token (control plane)
+    torch_host_residential: str = "resi.torchlabs.xyz"  # TODO(torch): confirm gateway host
+    torch_port_residential: int = 8888  # TODO(torch): confirm gateway port
+    torch_host_isp: str = "isp.torchlabs.xyz"  # TODO(torch): confirm gateway host
+    torch_port_isp: int = 9999  # TODO(torch): confirm gateway port
+
+    # --- Reseller management API (the control plane that mints/renews sub-users) ---
+    # Master switch. OFF = use the static torch_username/torch_password above (today's
+    # behaviour). ON = automatically provision + renew sub-users via the reseller API.
+    torch_auto_provision: bool = False
+
+    # Reseller API base hosts + product path segments.
+    # Residential lives at e.g. https://premium.proxiesapi.xyz/proxy_api/v1/premium/...
+    torch_reseller_base_residential: str = "https://premium.proxiesapi.xyz"  # TODO(torch): confirm subdomain
+    torch_residential_product: str = "premium"  # TODO(torch): which product you bought (premium/smart/elite/iproyal/...)
+    # ISP lives at .../proxy_api/v1/tl-isps/...  (base host not in public docs)
+    torch_reseller_base_isp: str = "https://isp.proxiesapi.xyz"  # TODO(torch): confirm ISP reseller host
+    torch_isp_product_path: str = "tl-isps"
+
+    # Residential provisioning knobs (data-balance based).
+    # Kept small by default to protect limited credits — raise once you have headroom.
+    torch_residential_alloc_gb: float = 0.5   # GB to allocate when creating a sub-user
+    torch_residential_refill_gb: float = 0.5  # GB to add when topping up
+    torch_residential_min_gb: float = 0.1     # refill when remaining drops below this
+
+    # ISP provisioning knobs (time based).
+    torch_isp_country: str = "US"             # US, AU, or EU
+    torch_isp_product_name: str = ""          # TODO(torch): exact product name for the chosen country
+    torch_isp_proxy_amount: int = 1           # TODO(torch): how many proxies per sub-user
+    torch_isp_pay_terms: str = "monthly"      # monthly | quarterly | semi-annually | annually
+    torch_isp_auth_type: str = "user"         # "user" or "socks"
+    torch_isp_refresh_margin_days: int = 3    # extend when within this many days of expiry
 
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""

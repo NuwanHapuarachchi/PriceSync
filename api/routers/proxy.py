@@ -1,30 +1,42 @@
-"""Proxy usage router.
+"""Proxy status router.
 
-Fixes Low: wraps Torch API errors as 502 instead of propagating raw 500s.
+Exposes the live state of the proxy credential pool (which sub-users are active,
+their expiry / remaining data) so the dashboard can show real proxy health instead
+of mock numbers. Never returns passwords.
 """
 
 import logging
 
-import httpx
-from fastapi import APIRouter, HTTPException
+import redis
+from fastapi import APIRouter
 
 from api.config import settings
-from proxy.torch_client import TorchClient
+from proxy.credential_manager import CredentialManager
 
 router = APIRouter(prefix="/proxy", tags=["proxy"])
 logger = logging.getLogger(__name__)
 
+_redis_client: redis.Redis | None = None
+
+
+def _manager() -> CredentialManager:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = redis.from_url(settings.redis_url)
+    return CredentialManager(_redis_client)
+
+
+@router.get("/credentials")
+def proxy_credentials() -> dict:
+    """Current provisioned proxy sub-users (residential + ISP), masked."""
+    return {
+        "auto_provision": settings.torch_auto_provision,
+        "api_key_configured": bool(settings.torch_api_key),
+        "credentials": _manager().status(),
+    }
+
 
 @router.get("/usage")
-async def proxy_usage() -> dict:
-    if not settings.torch_api_key:
-        raise HTTPException(status_code=503, detail="Torch API key not configured")
-    try:
-        client = TorchClient()
-        return await client.get_usage()
-    except httpx.HTTPError as exc:
-        logger.warning("Torch API usage request failed: %s", exc, exc_info=True)
-        raise HTTPException(
-            status_code=502,
-            detail="Torch API temporarily unavailable",
-        ) from exc
+def proxy_usage() -> dict:
+    """Alias kept for the dashboard — returns credential pool status."""
+    return proxy_credentials()

@@ -35,4 +35,9 @@ beat_schedule = {
         "task": "workers.tasks.crawl.enqueue_all_due_checks",
         "schedule": crontab(minute=0, hour="*/4"),
     },
+    # Provision/renew Torch proxy sub-users ahead of expiry (no-op if auto-provision off).
+    "refresh-proxy-credentials-every-15m": {
+        "task": "workers.tasks.proxy_credentials.refresh_proxy_credentials",
+        "schedule": crontab(minute="*/15"),
+    },
 }
