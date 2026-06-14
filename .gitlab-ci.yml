@@ -148,32 +148,37 @@ deploy:
 
       repo_host_path="${CI_PROJECT_URL#https://}"
       auth_repo_url="https://oauth2:${PROJECT_TOKEN}@${repo_host_path}.git"
+      deploy_path="$[[ inputs.deploy_path ]]"
+      branch="${CI_COMMIT_BRANCH}"
+      clean_url="${CI_PROJECT_URL}.git"
 
-      cat > ssm-params.json <<EOF
-      {
-        "commands": [
-          "set -e",
-          "if [ ! -d \"$[[ inputs.deploy_path ]]/.git\" ]; then rm -rf \"$[[ inputs.deploy_path ]]\" && git clone \"${auth_repo_url}\" \"$[[ inputs.deploy_path ]]\"; fi",
-          "cd \"$[[ inputs.deploy_path ]]\"",
-          "git remote set-url origin \"${auth_repo_url}\"",
-          "git fetch origin",
-          "git checkout \"${CI_COMMIT_BRANCH}\"",
-          "git pull --ff-only origin \"${CI_COMMIT_BRANCH}\"",
-          "git remote set-url origin \"${CI_PROJECT_URL}.git\"",
-          "docker compose -f docker-compose.prod.yml pull || true",
-          "docker compose -f docker-compose.prod.yml up -d --build"
-        ]
-      }
-      EOF
+      # Build the SSM command list as a JSON file
+      # Using printf to avoid heredoc indentation issues and sed dependency
+      printf '{"commands":["set -ex","echo === ProxyMaze deploy start ===","if [ ! -d \"%s/.git\" ]; then echo Cloning repo...; rm -rf \"%s\" && git clone \"%s\" \"%s\"; fi","cd \"%s\"","git remote set-url origin \"%s\"","git fetch origin","git checkout \"%s\"","git pull --ff-only origin \"%s\"","git remote set-url origin \"%s\"","echo === Git updated, starting Docker build ===","export ENV_FILE=/opt/pricesync/.env","docker compose -f docker-compose.prod.yml pull || true","ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d --build","echo === Deploy complete ===","docker compose -f docker-compose.prod.yml ps"]}' \
+        "$deploy_path" "$deploy_path" "$auth_repo_url" "$deploy_path" \
+        "$deploy_path" "$auth_repo_url" "$branch" "$branch" "$clean_url" \
+        > ssm-params.json
+
+      echo "SSM params:"
+      cat ssm-params.json
 
       command_id="$(aws ssm send-command \
         --instance-ids "$deploy_instance_id" \
         --document-name "AWS-RunShellScript" \
         --comment "ProxyMaze deploy ${CI_COMMIT_SHORT_SHA}" \
         --parameters file://ssm-params.json \
+        --timeout-seconds 600 \
         --query "Command.CommandId" \
         --output text)"
-      aws ssm wait command-executed --command-id "$command_id" --instance-id "$deploy_instance_id"
+      echo "SSM command ID: $command_id"
+
+      # Wait for SSM command — if it fails, still fetch output for debugging
+      if ! aws ssm wait command-executed --command-id "$command_id" --instance-id "$deploy_instance_id"; then
+        echo "=== SSM command FAILED — fetching output for debugging ==="
+        aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output json || true
+        exit 1
+      fi
+      echo "=== SSM command succeeded ==="
       aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output text
   environment:
     name: '$[[ inputs.deploy_env ]]'
