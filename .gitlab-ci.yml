@@ -18,14 +18,6 @@ spec:
         - options: ['not-used']
           default: 'not-used'
 
-    deploy_repo_url:
-      description: 'Deploy only: repo URL the EC2 host pulls'
-      rules:
-        - if: $[[ inputs.plan_type ]] == 'deploy'
-          default: 'https://gitlab.com/NuwanHapuarachchi/proxymaze.git'
-        - options: ['not-used']
-          default: 'not-used'
-
     deploy_path:
       description: 'Deploy only: repo path on the EC2 host'
       rules:
@@ -124,18 +116,24 @@ deploy:
     - when: never
   script:
     - |
+      test -n "${PROJECT_TOKEN:-}" || (echo "PROJECT_TOKEN CI/CD variable is required for deploy." && exit 1)
       echo "$[[ inputs.deploy_instance_id ]]" | grep -Eq '^i-[0-9a-f]{8}([0-9a-f]{9})?$' || \
         (echo "deploy_instance_id must be a real EC2 instance ID, for example i-0123456789abcdef0" && exit 1)
+
+      repo_host_path="${CI_PROJECT_URL#https://}"
+      auth_repo_url="https://oauth2:${PROJECT_TOKEN}@${repo_host_path}.git"
 
       cat > ssm-params.json <<EOF
       {
         "commands": [
           "set -e",
-          "if [ ! -d \"$[[ inputs.deploy_path ]]/.git\" ]; then rm -rf \"$[[ inputs.deploy_path ]]\" && git clone \"$[[ inputs.deploy_repo_url ]]\" \"$[[ inputs.deploy_path ]]\"; fi",
+          "if [ ! -d \"$[[ inputs.deploy_path ]]/.git\" ]; then rm -rf \"$[[ inputs.deploy_path ]]\" && git clone \"${auth_repo_url}\" \"$[[ inputs.deploy_path ]]\"; fi",
           "cd \"$[[ inputs.deploy_path ]]\"",
+          "git remote set-url origin \"${auth_repo_url}\"",
           "git fetch origin",
           "git checkout \"${CI_COMMIT_BRANCH}\"",
           "git pull --ff-only origin \"${CI_COMMIT_BRANCH}\"",
+          "git remote set-url origin \"${CI_PROJECT_URL}.git\"",
           "docker compose -f docker-compose.prod.yml pull || true",
           "docker compose -f docker-compose.prod.yml up -d --build"
         ]
