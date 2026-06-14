@@ -152,12 +152,27 @@ deploy:
       branch="${CI_COMMIT_BRANCH}"
       clean_url="${CI_PROJECT_URL}.git"
 
-      # Build the SSM command list as a JSON file
-      # No inner quotes needed — paths/URLs have no spaces
-      printf '{"commands":["set -ex","echo === ProxyMaze deploy start ===","if [ ! -d %s/.git ]; then rm -rf %s && git clone %s %s; fi","cd %s","git remote set-url origin %s","git fetch origin","git checkout %s","git pull --ff-only origin %s","git remote set-url origin %s","echo === Git updated, starting Docker build ===","export ENV_FILE=/opt/pricesync/.env","docker compose -f docker-compose.prod.yml pull || true","ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d --build","echo === Deploy complete ===","docker compose -f docker-compose.prod.yml ps"]}' \
-        "$deploy_path" "$deploy_path" "$auth_repo_url" "$deploy_path" \
-        "$deploy_path" "$auth_repo_url" "$branch" "$branch" "$clean_url" \
-        > ssm-params.json
+      # Build SSM commands JSON — one printf per command for readability
+      {
+        printf '{"commands":['
+        printf '"set -ex",'
+        printf '"echo === ProxyMaze deploy start ===",'
+        printf '"docker buildx version >/dev/null 2>&1 || (curl -SL https://github.com/docker/buildx/releases/download/v0.20.0/buildx-v0.20.0.linux-amd64 -o /usr/local/lib/docker/cli-plugins/docker-buildx && chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx)",'
+        printf '"if [ ! -d %s/.git ]; then rm -rf %s && git clone %s %s; fi",' "$deploy_path" "$deploy_path" "$auth_repo_url" "$deploy_path"
+        printf '"cd %s",' "$deploy_path"
+        printf '"git remote set-url origin %s",' "$auth_repo_url"
+        printf '"git fetch origin",'
+        printf '"git checkout %s",' "$branch"
+        printf '"git pull --ff-only origin %s",' "$branch"
+        printf '"git remote set-url origin %s",' "$clean_url"
+        printf '"echo === Git updated, starting Docker build ===",'
+        printf '"export ENV_FILE=/opt/pricesync/.env",'
+        printf '"docker compose -f docker-compose.prod.yml pull || true",'
+        printf '"ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d --build",'
+        printf '"echo === Deploy complete ===",'
+        printf '"docker compose -f docker-compose.prod.yml ps"'
+        printf ']}'
+      } > ssm-params.json
 
       echo "SSM params:"
       cat ssm-params.json

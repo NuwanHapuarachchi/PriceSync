@@ -13,6 +13,11 @@ curl -SL "https://github.com/docker/compose/releases/latest/download/docker-comp
   -o /usr/local/lib/docker/cli-plugins/docker-compose
 chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 
+# Install Docker Buildx CLI plugin (required by docker compose build)
+curl -SL "https://github.com/docker/buildx/releases/download/v0.20.0/buildx-v0.20.0.linux-amd64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-buildx
+chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
+
 # INF-H5: add swap for browser memory headroom
 dd if=/dev/zero of=/swapfile bs=1M count=4096
 chmod 600 /swapfile
