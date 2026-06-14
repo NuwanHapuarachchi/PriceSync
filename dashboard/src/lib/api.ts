@@ -1,0 +1,116 @@
+import type {
+  SkuWithPrices,
+  AlertRead,
+  PriceEventRead,
+  JobStatus,
+  RiskScore,
+  RoutingDecision,
+  HealthStatus,
+  ScreenshotUrl,
+} from "./types";
+
+// SS-5/F-2 fix: support VITE_API_URL for pointing frontend at cloud backend
+const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  // SEC-1: include API key header if configured
+  const apiKey = import.meta.env.VITE_API_KEY;
+  if (apiKey) {
+    headers["X-API-Key"] = apiKey;
+  }
+
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { ...headers, ...options?.headers },
+    ...options,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${body || res.statusText}`);
+  }
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+// ── SKUs ──
+
+export function fetchSkus(): Promise<SkuWithPrices[]> {
+  return request("/skus");
+}
+
+export function createSku(payload: {
+  internal_sku: string;
+  product_name?: string;
+  our_price?: number;
+  target_geos?: string[];
+  competitor_urls?: { domain: string; url: string; geo?: string }[];
+}) {
+  return request("/skus", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateSku(skuId: string, payload: {
+  product_name?: string;
+  our_price?: number;
+  target_geos?: string[];
+}) {
+  return request(`/skus/${skuId}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function deleteSku(skuId: string) {
+  return request(`/skus/${skuId}`, { method: "DELETE" });
+}
+
+// ── Alerts ──
+
+export function fetchAlerts(includeDismissed = false): Promise<AlertRead[]> {
+  return request(`/alerts${includeDismissed ? "?include_dismissed=true" : ""}`);
+}
+
+export function dismissAlert(alertId: string, dismissed = true): Promise<AlertRead> {
+  return request(`/alerts/${alertId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ dismissed }),
+  });
+}
+
+// ── Prices ──
+
+export function fetchPriceHistory(skuId: string): Promise<PriceEventRead[]> {
+  return request(`/prices/${skuId}/history`);
+}
+
+export function fetchScreenshotUrl(eventId: string): Promise<ScreenshotUrl> {
+  return request(`/screenshots/${eventId}`);
+}
+
+// ── Jobs ──
+
+export function triggerCrawl(payload: {
+  sku_ids?: string[];
+  all_active?: boolean;
+}): Promise<JobStatus> {
+  return request("/jobs/trigger", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function fetchJobStatus(jobId: string): Promise<JobStatus> {
+  return request(`/jobs/${jobId}`);
+}
+
+// ── ML ──
+
+export function fetchRiskScores(): Promise<RiskScore[]> {
+  return request("/ml/risk-scores");
+}
+
+export function fetchRoutingHistory(limit = 50): Promise<RoutingDecision[]> {
+  return request(`/ml/routing-history?limit=${limit}`);
+}
+
+// ── Health ──
+
+export function fetchHealth(): Promise<HealthStatus> {
+  return request("/health");
+}

@@ -1,0 +1,150 @@
+"""Tier 2 Playwright scraper — requires playwright browsers installed.
+
+Fixes SS-3a/SCR-3: uses structured ProxyConfig.playwright_dict for proxy auth.
+Fixes SCR-14: screenshot upload failure does not fail the scrape.
+Uses shared captcha signals (SCR-6).
+"""
+
+import hashlib
+import logging
+import random
+import time
+from datetime import date
+
+from api.config import settings
+from proxy.credential_manager import (
+    KIND_ISP,
+    KIND_RESIDENTIAL,
+    resolve_proxy_credentials,
+)
+from proxy.proxy_builder import build_rotating_proxy, build_sticky_proxy
+from proxy.session_manager import SessionManager
+from scrapers.base import ScrapeResult
+from scrapers.captcha_signals import detect_captcha
+
+logger = logging.getLogger(__name__)
+
+# Module-level boto3 client to avoid per-request creation (S12 fix)
+_s3_client = None
+
+
+def _get_s3_client():
+    global _s3_client
+    if _s3_client is None:
+        import boto3
+        _s3_client = boto3.client(
+            "s3",
+            region_name=settings.aws_region,
+            aws_access_key_id=settings.aws_access_key_id or None,
+            aws_secret_access_key=settings.aws_secret_access_key or None,
+        )
+    return _s3_client
+
+
+def _upload_screenshot(url: str, image_bytes: bytes) -> str | None:
+    """Upload screenshot to S3. Returns the key on success, None on failure.
+
+    SCR-14 fix: evidence failure ≠ scrape failure — errors are caught and logged.
+    """
+    key = f"screenshots/{date.today()}/{hashlib.sha256(url.encode()).hexdigest()[:32]}.png"
+    if not settings.s3_evidence_bucket:
+        return None
+
+    try:
+        s3 = _get_s3_client()
+        s3.put_object(
+            Bucket=settings.s3_evidence_bucket,
+            Key=key,
+            Body=image_bytes,
+            ContentType="image/png",
+        )
+        return key
+    except Exception:
+        logger.warning("Screenshot upload failed for %s — continuing without evidence", url, exc_info=True)
+        return None
+
+
+async def scrape(
+    url: str,
+    domain: str,
+    geo: str | None = None,
+    use_sticky: bool = False,
+    session_mgr: SessionManager | None = None,
+) -> ScrapeResult:
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        return ScrapeResult(
+            url=url,
+            success=False,
+            error="Playwright not installed",
+            tier_used=2,
+        )
+
+    sid = None
+    if use_sticky and session_mgr:
+        username, password = resolve_proxy_credentials(KIND_ISP)
+        session = session_mgr.get_or_create(domain, geo or "US", username, password)
+        proxy_config, sid = build_sticky_proxy(
+            username,
+            password,
+            country=geo,
+            session_id=session["session_id"],
+        )
+        proxy_type = "isp_sticky"
+    else:
+        username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
+        proxy_config = build_rotating_proxy(username, password, country=geo)
+        proxy_type = "residential_rotating"
+
+    launch_kwargs: dict = {"headless": True}
+    # SS-3a fix: use structured proxy dict with separate server/username/password
+    if proxy_config and username:
+        launch_kwargs["proxy"] = proxy_config.playwright_dict
+
+    start = time.time()
+    try:
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch(**launch_kwargs)
+            context = await browser.new_context(
+                viewport={"width": 1280, "height": 800},
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/124.0.0.0 Safari/537.36"
+                ),
+                locale="en-US",
+            )
+            page = await context.new_page()
+            response = await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+            await page.wait_for_timeout(1500 + random.randint(0, 1000))
+
+            load_ms = int((time.time() - start) * 1000)
+            html = await page.content()
+            status = response.status if response else None
+            captcha = detect_captcha(html, http_status=status)
+
+            # SCR-14: screenshot upload is separate try/except
+            screenshot_bytes = await page.screenshot(full_page=False)
+            s3_key = _upload_screenshot(url, screenshot_bytes)
+
+            await browser.close()
+
+        if session_mgr and sid:
+            session_mgr.increment(domain, geo or "US")
+
+        return ScrapeResult(
+            url=url,
+            success=status == 200 and not captcha,
+            raw_html=html,
+            http_status=status,
+            load_time_ms=load_ms,
+            response_size_bytes=len(html.encode("utf-8")),
+            captcha_detected=captcha,
+            screenshot_path=s3_key,
+            proxy_type=proxy_type,
+            session_id=sid,
+            tier_used=2,
+        )
+    except Exception as exc:
+        return ScrapeResult(url=url, success=False, error=str(exc), tier_used=2)

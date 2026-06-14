@@ -1,0 +1,56 @@
+# On EC2: ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d
+#
+# Fixes INF-H5: worker --concurrency=2 (was 4) to prevent OOM with browsers.
+# Fixes INF-M3: healthchecks + depends_on ordering.
+# Fixes ML-3: shared ml_artifacts volume.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file: ${ENV_FILE:-.env}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ml_artifacts:/app/ml/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 2"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    env_file: ${ENV_FILE:-.env}
+    volumes:
+      - ml_artifacts:/app/ml/artifacts
+    # INF-H5 fix: --concurrency=2 (was 4) to prevent OOM with browser instances
+    command: celery -A workers worker --loglevel=info --concurrency=2
+    mem_limit: 6g  # INF-H5: memory limit guard
+    depends_on:
+      api:
+        condition: service_healthy  # INF-M3: wait for API (which runs migrations)
+    restart: unless-stopped
+
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    env_file: ${ENV_FILE:-.env}
+    volumes:
+      - ml_artifacts:/app/ml/artifacts
+    command: celery -A workers beat --loglevel=info --scheduler redbeat.RedBeatScheduler
+    depends_on:
+      api:
+        condition: service_healthy  # INF-M3: wait for API
+    restart: unless-stopped
+
+volumes:
+  ml_artifacts:
