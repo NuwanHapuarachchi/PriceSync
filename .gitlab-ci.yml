@@ -35,6 +35,7 @@ stages:
   - infra_destroy
 
 workflow:
+  name: '$[[ inputs.plan_type ]]'
   rules:
     - if: $CI_PIPELINE_SOURCE == "web"
     - when: never
