@@ -2,7 +2,8 @@
 set -eux
 
 dnf update -y
-dnf install -y docker git
+dnf install -y docker git amazon-ssm-agent
+systemctl enable --now amazon-ssm-agent
 systemctl enable --now docker
 usermod -aG docker ec2-user
 

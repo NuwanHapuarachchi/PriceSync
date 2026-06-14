@@ -117,13 +117,14 @@ data "aws_ami" "al2023" {
 }
 
 resource "aws_instance" "pricesync_mvp" {
-  count                  = var.deployment_mode == "mvp" ? 1 : 0
-  ami                    = data.aws_ami.al2023.id
-  instance_type          = var.instance_type
-  key_name               = var.key_pair_name
-  vpc_security_group_ids = [aws_security_group.pricesync.id]
-  subnet_id              = var.public_subnet_id
-  iam_instance_profile   = aws_iam_instance_profile.pricesync[0].name
+  count                       = var.deployment_mode == "mvp" ? 1 : 0
+  ami                         = data.aws_ami.al2023.id
+  instance_type               = var.instance_type
+  key_name                    = var.key_pair_name
+  vpc_security_group_ids      = [aws_security_group.pricesync.id]
+  subnet_id                   = var.public_subnet_id
+  associate_public_ip_address = true
+  iam_instance_profile        = aws_iam_instance_profile.pricesync[0].name
 
   # INF-H4 fix: 50 GB gp3 root volume (default 8 GiB dies under browser images)
   root_block_device {
