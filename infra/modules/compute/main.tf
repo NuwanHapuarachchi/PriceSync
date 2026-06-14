@@ -5,10 +5,10 @@ variable "root_volume_size" { type = number }
 variable "vpc_id" { type = string }
 variable "public_subnet_id" { type = string }
 variable "key_pair_name" { type = string }
-# INF-H2 fix: make your_ip required (no more 0.0.0.0/0 default)
 variable "your_ip" {
   type        = string
-  description = "Your IP CIDR for SSH/API access (e.g. 1.2.3.4/32). Required — no default."
+  description = "Optional admin CIDR for direct SSH/API debugging. Leave null to keep ports 22 and 8000 closed."
+  default     = null
 }
 variable "evidence_bucket" { type = string }
 variable "frontend_bucket" { type = string }
@@ -39,18 +39,25 @@ resource "aws_security_group" "pricesync" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  # INF-H2 fix: port 8000 restricted to team IP (was 0.0.0.0/0)
-  ingress {
-    from_port   = 8000
-    to_port     = 8000
-    protocol    = "tcp"
-    cidr_blocks = [var.your_ip]
+  dynamic "ingress" {
+    for_each = var.your_ip == null || var.your_ip == "" ? [] : [var.your_ip]
+    content {
+      from_port   = 8000
+      to_port     = 8000
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+      description = "Optional direct API debugging access"
+    }
   }
-  ingress {
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.your_ip]
+  dynamic "ingress" {
+    for_each = var.your_ip == null || var.your_ip == "" ? [] : [var.your_ip]
+    content {
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+      description = "Optional SSH debugging access"
+    }
   }
   egress {
     from_port   = 0
@@ -147,6 +154,10 @@ resource "aws_instance" "pricesync_mvp" {
 
 output "api_endpoint" {
   value = var.deployment_mode == "mvp" ? "http://${aws_instance.pricesync_mvp[0].public_ip}:8000" : "https://api.pricesync-${var.env}"
+}
+
+output "instance_id" {
+  value = var.deployment_mode == "mvp" ? aws_instance.pricesync_mvp[0].id : null
 }
 
 output "security_group_id" {
