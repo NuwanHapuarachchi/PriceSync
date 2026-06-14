@@ -1,3 +1,40 @@
+spec:
+  inputs:
+    plan_type:
+      options: ['terraform apply', 'terraform destroy', 'deploy']
+      default: 'terraform apply'
+      description: 'Choose what to run'
+
+    deploy_env:
+      options: ['dev', 'prod']
+      default: 'dev'
+      description: 'Terraform state/environment name'
+
+    deploy_instance_id:
+      description: 'Deploy only: EC2 instance ID'
+      rules:
+        - if: $[[ inputs.plan_type ]] == 'deploy'
+          default: 'i-'
+        - options: ['not-used']
+          default: 'not-used'
+
+    deploy_repo_url:
+      description: 'Deploy only: repo URL the EC2 host pulls'
+      rules:
+        - if: $[[ inputs.plan_type ]] == 'deploy'
+          default: 'https://gitlab.com/NuwanHapuarachchi/proxymaze.git'
+        - options: ['not-used']
+          default: 'not-used'
+
+    deploy_path:
+      description: 'Deploy only: repo path on the EC2 host'
+      rules:
+        - if: $[[ inputs.plan_type ]] == 'deploy'
+          default: '/home/ec2-user/proxymaze'
+        - options: ['not-used']
+          default: 'not-used'
+---
+
 stages:
   - build
   - infra_validate
@@ -11,46 +48,19 @@ workflow:
     - when: never
 
 variables:
-  PLAN_TYPE:
-    value: "terraform apply"
-    options:
-      - "terraform apply"
-      - "terraform destroy"
-      - "deploy"
-    description: "Choose the manual action to run."
-  DEPLOY_ENV:
-    value: "dev"
-    description: "Environment and Terraform state name, for example dev or prod."
-  DEPLOY_REPO_URL:
-    value: "https://gitlab.com/NuwanHapuarachchi/proxymaze.git"
-    description: "Repository URL the EC2 host pulls during SSM deploy."
-  DEPLOY_PATH:
-    value: "/home/ec2-user/proxymaze"
-    description: "Path on the EC2 host where the app repository is checked out."
-  DEPLOY_INSTANCE_ID:
-    value: "i-"
-    description: "EC2 instance ID for PLAN_TYPE=deploy, for example i-xxxxxxxxxxxxxxxxx."
-  TF_ROOT: "infra"
-  TF_IN_AUTOMATION: "true"
-  TF_INPUT: "false"
-  TF_CLI_ARGS: "-no-color"
-  TF_HTTP_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}"
-  TF_HTTP_LOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}/lock"
-  TF_HTTP_UNLOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}/lock"
-  TF_HTTP_USERNAME: "gitlab-ci-token"
-  TF_HTTP_PASSWORD: "${CI_JOB_TOKEN}"
-  TF_HTTP_LOCK_METHOD: "POST"
-  TF_HTTP_UNLOCK_METHOD: "DELETE"
-  TF_HTTP_RETRY_WAIT_MIN: "5"
-  AWS_DEFAULT_REGION: "ap-southeast-1"
-  DOCKER_TLS_CERTDIR: "/certs"
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-
-cache:
-  key: "$CI_COMMIT_REF_SLUG"
-  paths:
-    - .cache/pip
-    - dashboard/node_modules/
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_CLI_ARGS: '-no-color'
+  TF_HTTP_ADDRESS: '${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/$[[ inputs.deploy_env ]]'
+  TF_HTTP_LOCK_ADDRESS: '${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/$[[ inputs.deploy_env ]]/lock'
+  TF_HTTP_UNLOCK_ADDRESS: '${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/$[[ inputs.deploy_env ]]/lock'
+  TF_HTTP_USERNAME: 'gitlab-ci-token'
+  TF_HTTP_PASSWORD: '${CI_JOB_TOKEN}'
+  TF_HTTP_LOCK_METHOD: 'POST'
+  TF_HTTP_UNLOCK_METHOD: 'DELETE'
+  TF_HTTP_RETRY_WAIT_MIN: '5'
+  AWS_DEFAULT_REGION: 'ap-southeast-1'
+  DOCKER_TLS_CERTDIR: '/certs'
 
 docker_build:
   stage: build
@@ -58,7 +68,7 @@ docker_build:
   services:
     - docker:27-dind
   rules:
-    - if: $PLAN_TYPE == "deploy"
+    - if: '"$[[ inputs.plan_type ]]" == "deploy"'
     - when: never
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
@@ -73,18 +83,18 @@ docker_build:
 .terraform_base:
   image:
     name: hashicorp/terraform:1.8
-    entrypoint: [""]
+    entrypoint: ['']
   before_script:
-    - cd "$TF_ROOT"
-    - export TF_VAR_env="${TF_VAR_env:-$DEPLOY_ENV}"
-    - export TF_VAR_aws_region="${TF_VAR_aws_region:-$AWS_DEFAULT_REGION}"
+    - cd infra
+    - export TF_VAR_env="$[[ inputs.deploy_env ]]"
+    - export TF_VAR_aws_region="${AWS_DEFAULT_REGION}"
     - terraform init -reconfigure
 
 terraform_validate:
   stage: infra_validate
   extends: .terraform_base
   rules:
-    - if: $PLAN_TYPE == "terraform apply" || $PLAN_TYPE == "terraform destroy"
+    - if: '"$[[ inputs.plan_type ]]" == "terraform apply" || "$[[ inputs.plan_type ]]" == "terraform destroy"'
     - when: never
   script:
     - terraform fmt -check -recursive
@@ -94,33 +104,35 @@ terraform_apply:
   stage: infra_apply
   extends: .terraform_base
   rules:
-    - if: $PLAN_TYPE == "terraform apply"
+    - if: '"$[[ inputs.plan_type ]]" == "terraform apply"'
     - when: never
   script:
     - terraform plan -out=tfplan
     - terraform apply -auto-approve tfplan
   environment:
-    name: "$DEPLOY_ENV"
+    name: '$[[ inputs.deploy_env ]]'
 
-deploy_mvp:
+deploy:
   stage: deploy
   image:
     name: amazon/aws-cli:2.15.57
-    entrypoint: [""]
+    entrypoint: ['']
   needs:
     - job: docker_build
   rules:
-    - if: $PLAN_TYPE == "deploy"
+    - if: '"$[[ inputs.plan_type ]]" == "deploy"'
     - when: never
   script:
     - |
-      test -n "${DEPLOY_INSTANCE_ID:-}" || (echo "Set DEPLOY_INSTANCE_ID to the EC2 instance ID." && exit 1)
+      echo "$[[ inputs.deploy_instance_id ]]" | grep -Eq '^i-[0-9a-f]{8}([0-9a-f]{9})?$' || \
+        (echo "deploy_instance_id must be a real EC2 instance ID, for example i-0123456789abcdef0" && exit 1)
+
       cat > ssm-params.json <<EOF
       {
         "commands": [
           "set -e",
-          "if [ ! -d \"${DEPLOY_PATH}/.git\" ]; then rm -rf \"${DEPLOY_PATH}\" && git clone \"${DEPLOY_REPO_URL}\" \"${DEPLOY_PATH}\"; fi",
-          "cd \"${DEPLOY_PATH}\"",
+          "if [ ! -d \"$[[ inputs.deploy_path ]]/.git\" ]; then rm -rf \"$[[ inputs.deploy_path ]]\" && git clone \"$[[ inputs.deploy_repo_url ]]\" \"$[[ inputs.deploy_path ]]\"; fi",
+          "cd \"$[[ inputs.deploy_path ]]\"",
           "git fetch origin",
           "git checkout \"${CI_COMMIT_BRANCH}\"",
           "git pull --ff-only origin \"${CI_COMMIT_BRANCH}\"",
@@ -129,27 +141,28 @@ deploy_mvp:
         ]
       }
       EOF
+
       command_id="$(aws ssm send-command \
-        --instance-ids "$DEPLOY_INSTANCE_ID" \
+        --instance-ids "$[[ inputs.deploy_instance_id ]]" \
         --document-name "AWS-RunShellScript" \
         --comment "ProxyMaze deploy ${CI_COMMIT_SHORT_SHA}" \
         --parameters file://ssm-params.json \
         --query "Command.CommandId" \
         --output text)"
-      aws ssm wait command-executed --command-id "$command_id" --instance-id "$DEPLOY_INSTANCE_ID"
-      aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEPLOY_INSTANCE_ID" --output text
+      aws ssm wait command-executed --command-id "$command_id" --instance-id "$[[ inputs.deploy_instance_id ]]"
+      aws ssm get-command-invocation --command-id "$command_id" --instance-id "$[[ inputs.deploy_instance_id ]]" --output text
   environment:
-    name: "$DEPLOY_ENV"
+    name: '$[[ inputs.deploy_env ]]'
 
 terraform_destroy:
   stage: infra_destroy
   extends: .terraform_base
   rules:
-    - if: $PLAN_TYPE == "terraform destroy"
+    - if: '"$[[ inputs.plan_type ]]" == "terraform destroy"'
     - when: never
   script:
     - terraform plan -destroy -out=tfplan-destroy
     - terraform apply -auto-approve tfplan-destroy
   environment:
-    name: "$DEPLOY_ENV"
+    name: '$[[ inputs.deploy_env ]]'
     action: stop
