@@ -3,7 +3,7 @@ output "api_url" {
 }
 
 output "dashboard_url" {
-  value = module.cdn.cloudfront_domain
+  value = length(module.cdn) > 0 ? module.cdn[0].cloudfront_domain : "frontend-cdn-disabled-run-dashboard-locally"
 }
 
 output "evidence_bucket" {

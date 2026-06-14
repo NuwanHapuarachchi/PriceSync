@@ -40,3 +40,16 @@ def proxy_credentials() -> dict:
 def proxy_usage() -> dict:
     """Alias kept for the dashboard — returns credential pool status."""
     return proxy_credentials()
+
+
+@router.post("/credentials/refresh")
+def refresh_proxy_credentials() -> dict:
+    """Force a credential pool refresh/provisioning pass."""
+    result = _manager().refresh_all()
+    logger.info("Manual proxy credential refresh: %s", result)
+    return {
+        "auto_provision": settings.torch_auto_provision,
+        "api_key_configured": bool(settings.torch_api_key),
+        "result": result,
+        "credentials": _manager().status(),
+    }

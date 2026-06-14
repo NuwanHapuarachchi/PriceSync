@@ -22,8 +22,25 @@ class Settings(BaseSettings):
     torch_username: str = ""
     torch_password: str = ""
     torch_api_key: str = ""  # reseller Bearer token (control plane)
-    torch_host_residential: str = "resi.torchlabs.xyz"  # TODO(torch): confirm gateway host
-    torch_port_residential: int = 8888  # TODO(torch): confirm gateway port
+    torch_host_residential: str = "nsstandard.x.proxiess.com"
+    torch_port_residential: int = 9000
+    # Optional per-country gateway override map. Torch Standard uses regional
+    # gateway hosts, so Asia/EU countries should not all go through the US host.
+    torch_residential_gateway_map: str = (
+        "US=nsstandard.x.proxiess.com:9000,"
+        "CA=nsstandard.x.proxiess.com:9000,"
+        "SG=nsstandardasia.x.proxiess.com:9002,"
+        "IN=nsstandardasia.x.proxiess.com:9002,"
+        "VN=nsstandardasia.x.proxiess.com:9002,"
+        "MY=nsstandardasia.x.proxiess.com:9002,"
+        "CN=nsstandardasia.x.proxiess.com:9002,"
+        "DE=nsstandardeu.x.proxiess.com:9001,"
+        "RU=nsstandardeu.x.proxiess.com:9001,"
+        "FI=nsstandardeu.x.proxiess.com:9001"
+    )
+    # Standard dashboard exports IP:PORT:USER:PASS where geo is appended to PASS:
+    # user:basepass-country-us. Legacy products can set this to "username".
+    torch_residential_targeting_placement: str = "password"
     torch_host_isp: str = "isp.torchlabs.xyz"  # TODO(torch): confirm gateway host
     torch_port_isp: int = 9999  # TODO(torch): confirm gateway port
 
@@ -34,8 +51,8 @@ class Settings(BaseSettings):
 
     # Reseller API base hosts + product path segments.
     # Residential lives at e.g. https://premium.proxiesapi.xyz/proxy_api/v1/premium/...
-    torch_reseller_base_residential: str = "https://premium.proxiesapi.xyz"  # TODO(torch): confirm subdomain
-    torch_residential_product: str = "premium"  # TODO(torch): which product you bought (premium/smart/elite/iproyal/...)
+    torch_reseller_base_residential: str = "https://standard.proxiesapi.xyz"  # TODO(torch): confirm API host
+    torch_residential_product: str = "standard"  # TODO(torch): confirm API path for Standard
     # ISP lives at .../proxy_api/v1/tl-isps/...  (base host not in public docs)
     torch_reseller_base_isp: str = "https://isp.proxiesapi.xyz"  # TODO(torch): confirm ISP reseller host
     torch_isp_product_path: str = "tl-isps"

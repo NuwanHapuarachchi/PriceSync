@@ -1,5 +1,7 @@
 variable "env" { type = string }
 variable "deployment_mode" { type = string }
+variable "instance_type" { type = string }
+variable "root_volume_size" { type = number }
 variable "vpc_id" { type = string }
 variable "public_subnet_id" { type = string }
 variable "key_pair_name" { type = string }
@@ -110,7 +112,7 @@ data "aws_ami" "al2023" {
 resource "aws_instance" "pricesync_mvp" {
   count                  = var.deployment_mode == "mvp" ? 1 : 0
   ami                    = data.aws_ami.al2023.id
-  instance_type          = "t3.large"
+  instance_type          = var.instance_type
   key_name               = var.key_pair_name
   vpc_security_group_ids = [aws_security_group.pricesync.id]
   subnet_id              = var.public_subnet_id
@@ -118,7 +120,7 @@ resource "aws_instance" "pricesync_mvp" {
 
   # INF-H4 fix: 50 GB gp3 root volume (default 8 GiB dies under browser images)
   root_block_device {
-    volume_size = 50
+    volume_size = var.root_volume_size
     volume_type = "gp3"
   }
 

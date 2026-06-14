@@ -44,7 +44,7 @@ variable "allocated_storage" {
 
 variable "backup_retention_period" {
   type    = number
-  default = 7
+  default = 0
 }
 
 variable "skip_final_snapshot" {

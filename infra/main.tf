@@ -53,6 +53,8 @@ module "compute" {
   source            = "./modules/compute"
   env               = var.env
   deployment_mode   = var.deployment_mode
+  instance_type     = var.app_instance_type
+  root_volume_size  = var.app_root_volume_size
   vpc_id            = module.networking.vpc_id
   public_subnet_id  = module.networking.public_subnet_ids[0]
   key_pair_name     = var.key_pair_name
@@ -88,6 +90,7 @@ resource "aws_security_group_rule" "redis_from_app" {
 }
 
 module "cdn" {
+  count                = var.enable_frontend_cdn ? 1 : 0
   source               = "./modules/cdn"
   env                  = var.env
   frontend_bucket_name = module.storage.frontend_bucket_name
