@@ -13,7 +13,5 @@ htmlcov/
 pgdata/
 redisdata/
 .terraform/
-infra/backend.tf
-tfstate-backups/
 *.tfstate*
 .DS_Store

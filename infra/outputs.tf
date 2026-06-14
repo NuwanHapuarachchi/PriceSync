@@ -2,6 +2,10 @@ output "api_url" {
   value = module.compute.api_endpoint
 }
 
+output "app_instance_id" {
+  value = module.compute.instance_id
+}
+
 output "dashboard_url" {
   value = length(module.cdn) > 0 ? module.cdn[0].cloudfront_domain : "frontend-cdn-disabled-run-dashboard-locally"
 }

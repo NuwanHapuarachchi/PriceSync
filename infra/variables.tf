@@ -17,8 +17,8 @@ variable "key_pair_name" {
 
 variable "your_ip" {
   type        = string
-  description = "CIDR for SSH access"
-  default     = "0.0.0.0/0"
+  description = "Optional admin CIDR for direct SSH/API debugging. Leave null to keep ports 22 and 8000 closed."
+  default     = null
 }
 
 variable "deployment_mode" {

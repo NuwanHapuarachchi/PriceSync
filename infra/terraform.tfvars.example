@@ -1,10 +1,13 @@
 env             = "dev"
 aws_region      = "ap-southeast-1"
 key_pair_name   = "Tharusha"
-your_ip         = "203.0.113.10/32"
 deployment_mode = "mvp"
 app_instance_type = "c7i-flex.large"
 app_root_volume_size = 30
+
+# Optional. Leave unset to keep direct SSH and port 8000 access closed.
+# For temporary debugging only, set this to your current public IP CIDR:
+# your_ip = "203.0.113.10/32"
 
 # Keep false when running the React dashboard locally and only hosting the backend in AWS.
 # New/unverified AWS accounts may be blocked from creating CloudFront distributions.

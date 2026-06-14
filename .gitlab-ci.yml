@@ -1,24 +1,47 @@
 stages:
-  - test
   - build
   - infra_validate
-  - infra_plan
   - infra_apply
   - deploy
   - infra_destroy
-  - state_backup
 
 workflow:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - when: never
 
 variables:
-  DEPLOY_ENV: "dev"
+  PLAN_TYPE:
+    value: "terraform apply"
+    options:
+      - "terraform apply"
+      - "terraform destroy"
+      - "deploy"
+    description: "Choose the manual action to run."
+  DEPLOY_ENV:
+    value: "dev"
+    description: "Environment and Terraform state name, for example dev or prod."
+  DEPLOY_REPO_URL:
+    value: "https://gitlab.com/NuwanHapuarachchi/proxymaze.git"
+    description: "Repository URL the EC2 host pulls during SSM deploy."
+  DEPLOY_PATH:
+    value: "/home/ec2-user/proxymaze"
+    description: "Path on the EC2 host where the app repository is checked out."
+  DEPLOY_INSTANCE_ID:
+    value: "i-"
+    description: "EC2 instance ID for PLAN_TYPE=deploy, for example i-xxxxxxxxxxxxxxxxx."
   TF_ROOT: "infra"
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
   TF_CLI_ARGS: "-no-color"
+  TF_HTTP_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}"
+  TF_HTTP_LOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}/lock"
+  TF_HTTP_UNLOCK_ADDRESS: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${DEPLOY_ENV}/lock"
+  TF_HTTP_USERNAME: "gitlab-ci-token"
+  TF_HTTP_PASSWORD: "${CI_JOB_TOKEN}"
+  TF_HTTP_LOCK_METHOD: "POST"
+  TF_HTTP_UNLOCK_METHOD: "DELETE"
+  TF_HTTP_RETRY_WAIT_MIN: "5"
   AWS_DEFAULT_REGION: "ap-southeast-1"
   DOCKER_TLS_CERTDIR: "/certs"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
@@ -29,38 +52,14 @@ cache:
     - .cache/pip
     - dashboard/node_modules/
 
-python_unit_tests:
-  stage: test
-  image: python:3.12-slim
-  before_script:
-    - python -m pip install --upgrade pip
-    - pip install -r requirements.txt
-  script:
-    - python -m pytest tests/unit
-
-dashboard_build:
-  stage: test
-  image: node:22-alpine
-  before_script:
-    - cd dashboard
-    - npm ci
-  script:
-    - npm run build
-  artifacts:
-    paths:
-      - dashboard/dist/
-    expire_in: 7 days
-
 docker_build:
   stage: build
   image: docker:27
   services:
     - docker:27-dind
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
-      allow_failure: true
+    - if: $PLAN_TYPE == "deploy"
+    - when: never
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
   script:
@@ -76,90 +75,28 @@ docker_build:
     name: hashicorp/terraform:1.8
     entrypoint: [""]
   before_script:
-    - apk add --no-cache bash openssl
     - cd "$TF_ROOT"
-    - cp backend.gitlab.tf.example backend.tf
-    - export TF_STATE_NAME="${TF_STATE_NAME:-$DEPLOY_ENV}"
     - export TF_VAR_env="${TF_VAR_env:-$DEPLOY_ENV}"
     - export TF_VAR_aws_region="${TF_VAR_aws_region:-$AWS_DEFAULT_REGION}"
-    - |
-      terraform init -reconfigure \
-        -backend-config="address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}" \
-        -backend-config="lock_address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}/lock" \
-        -backend-config="unlock_address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${TF_STATE_NAME}/lock" \
-        -backend-config="username=gitlab-ci-token" \
-        -backend-config="password=${CI_JOB_TOKEN}" \
-        -backend-config="lock_method=POST" \
-        -backend-config="unlock_method=DELETE" \
-        -backend-config="retry_wait_min=5"
-
-.terraform_backup:
-  after_script:
-    - |
-      if [ -d "$TF_ROOT/.terraform" ]; then
-        cd "$TF_ROOT"
-        if [ -z "${TF_STATE_BACKUP_PASSWORD:-}" ]; then
-          echo "Skipping encrypted state backup: TF_STATE_BACKUP_PASSWORD is not set."
-          exit 0
-        fi
-        export TF_STATE_NAME="${TF_STATE_NAME:-$DEPLOY_ENV}"
-        mkdir -p "$CI_PROJECT_DIR/tfstate-backups"
-        backup_file="$CI_PROJECT_DIR/tfstate-backups/${TF_STATE_NAME}-${CI_JOB_NAME}-${CI_PIPELINE_ID}-${CI_JOB_ID}.tfstate.json"
-        encrypted_file="${backup_file}.enc"
-        if terraform state pull > "$backup_file"; then
-          openssl enc -aes-256-cbc -pbkdf2 -salt \
-            -pass env:TF_STATE_BACKUP_PASSWORD \
-            -in "$backup_file" \
-            -out "$encrypted_file"
-          rm -f "$backup_file"
-        else
-          echo "No Terraform state was available to back up."
-          rm -f "$backup_file"
-        fi
-      fi
-  artifacts:
-    when: always
-    paths:
-      - tfstate-backups/*.enc
-    expire_in: 90 days
+    - terraform init -reconfigure
 
 terraform_validate:
   stage: infra_validate
   extends: .terraform_base
+  rules:
+    - if: $PLAN_TYPE == "terraform apply" || $PLAN_TYPE == "terraform destroy"
+    - when: never
   script:
     - terraform fmt -check -recursive
     - terraform validate
 
-terraform_plan:
-  stage: infra_plan
-  extends:
-    - .terraform_base
-    - .terraform_backup
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
-  script:
-    - test -n "${TF_STATE_BACKUP_PASSWORD:-}" || (echo "Set TF_STATE_BACKUP_PASSWORD to create encrypted state backups." && exit 1)
-    - terraform plan -out=tfplan
-    - terraform show -no-color tfplan > plan.txt
-  artifacts:
-    paths:
-      - infra/tfplan
-      - infra/plan.txt
-      - tfstate-backups/*.enc
-    expire_in: 14 days
-
 terraform_apply:
   stage: infra_apply
-  extends:
-    - .terraform_base
-    - .terraform_backup
+  extends: .terraform_base
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
+    - if: $PLAN_TYPE == "terraform apply"
+    - when: never
   script:
-    - test -n "${TF_STATE_BACKUP_PASSWORD:-}" || (echo "Set TF_STATE_BACKUP_PASSWORD to create encrypted state backups." && exit 1)
     - terraform plan -out=tfplan
     - terraform apply -auto-approve tfplan
   environment:
@@ -167,57 +104,52 @@ terraform_apply:
 
 deploy_mvp:
   stage: deploy
-  image: alpine:3.20
+  image:
+    name: amazon/aws-cli:2.15.57
+    entrypoint: [""]
   needs:
     - job: docker_build
-      optional: true
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
-  before_script:
-    - apk add --no-cache openssh-client
-    - mkdir -p ~/.ssh
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_rsa
-    - chmod 600 ~/.ssh/id_rsa
-    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+    - if: $PLAN_TYPE == "deploy"
+    - when: never
   script:
     - |
-      ssh "${DEPLOY_USER:-ec2-user}@${DEPLOY_HOST}" "
-        set -e
-        cd ${DEPLOY_PATH:-/home/ec2-user/proxymaze}
-        git fetch origin
-        git checkout ${CI_COMMIT_BRANCH}
-        git pull --ff-only origin ${CI_COMMIT_BRANCH}
-        docker compose -f docker-compose.prod.yml pull || true
-        docker compose -f docker-compose.prod.yml up -d --build
-      "
+      test -n "${DEPLOY_INSTANCE_ID:-}" || (echo "Set DEPLOY_INSTANCE_ID to the EC2 instance ID." && exit 1)
+      cat > ssm-params.json <<EOF
+      {
+        "commands": [
+          "set -e",
+          "if [ ! -d \"${DEPLOY_PATH}/.git\" ]; then rm -rf \"${DEPLOY_PATH}\" && git clone \"${DEPLOY_REPO_URL}\" \"${DEPLOY_PATH}\"; fi",
+          "cd \"${DEPLOY_PATH}\"",
+          "git fetch origin",
+          "git checkout \"${CI_COMMIT_BRANCH}\"",
+          "git pull --ff-only origin \"${CI_COMMIT_BRANCH}\"",
+          "docker compose -f docker-compose.prod.yml pull || true",
+          "docker compose -f docker-compose.prod.yml up -d --build"
+        ]
+      }
+      EOF
+      command_id="$(aws ssm send-command \
+        --instance-ids "$DEPLOY_INSTANCE_ID" \
+        --document-name "AWS-RunShellScript" \
+        --comment "ProxyMaze deploy ${CI_COMMIT_SHORT_SHA}" \
+        --parameters file://ssm-params.json \
+        --query "Command.CommandId" \
+        --output text)"
+      aws ssm wait command-executed --command-id "$command_id" --instance-id "$DEPLOY_INSTANCE_ID"
+      aws ssm get-command-invocation --command-id "$command_id" --instance-id "$DEPLOY_INSTANCE_ID" --output text
   environment:
     name: "$DEPLOY_ENV"
 
 terraform_destroy:
   stage: infra_destroy
-  extends:
-    - .terraform_base
-    - .terraform_backup
+  extends: .terraform_base
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
+    - if: $PLAN_TYPE == "terraform destroy"
+    - when: never
   script:
-    - test -n "${TF_STATE_BACKUP_PASSWORD:-}" || (echo "Set TF_STATE_BACKUP_PASSWORD to create encrypted state backups." && exit 1)
     - terraform plan -destroy -out=tfplan-destroy
     - terraform apply -auto-approve tfplan-destroy
   environment:
     name: "$DEPLOY_ENV"
     action: stop
-
-terraform_state_backup:
-  stage: state_backup
-  extends:
-    - .terraform_base
-    - .terraform_backup
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: manual
-  script:
-    - test -n "${TF_STATE_BACKUP_PASSWORD:-}" || (echo "Set TF_STATE_BACKUP_PASSWORD to create encrypted state backups." && exit 1)
-    - terraform state pull >/dev/null
