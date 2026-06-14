@@ -153,8 +153,8 @@ deploy:
       clean_url="${CI_PROJECT_URL}.git"
 
       # Build the SSM command list as a JSON file
-      # Using printf to avoid heredoc indentation issues and sed dependency
-      printf '{"commands":["set -ex","echo === ProxyMaze deploy start ===","if [ ! -d \"%s/.git\" ]; then echo Cloning repo...; rm -rf \"%s\" && git clone \"%s\" \"%s\"; fi","cd \"%s\"","git remote set-url origin \"%s\"","git fetch origin","git checkout \"%s\"","git pull --ff-only origin \"%s\"","git remote set-url origin \"%s\"","echo === Git updated, starting Docker build ===","export ENV_FILE=/opt/pricesync/.env","docker compose -f docker-compose.prod.yml pull || true","ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d --build","echo === Deploy complete ===","docker compose -f docker-compose.prod.yml ps"]}' \
+      # No inner quotes needed — paths/URLs have no spaces
+      printf '{"commands":["set -ex","echo === ProxyMaze deploy start ===","if [ ! -d %s/.git ]; then rm -rf %s && git clone %s %s; fi","cd %s","git remote set-url origin %s","git fetch origin","git checkout %s","git pull --ff-only origin %s","git remote set-url origin %s","echo === Git updated, starting Docker build ===","export ENV_FILE=/opt/pricesync/.env","docker compose -f docker-compose.prod.yml pull || true","ENV_FILE=/opt/pricesync/.env docker compose -f docker-compose.prod.yml up -d --build","echo === Deploy complete ===","docker compose -f docker-compose.prod.yml ps"]}' \
         "$deploy_path" "$deploy_path" "$auth_repo_url" "$deploy_path" \
         "$deploy_path" "$auth_repo_url" "$branch" "$branch" "$clean_url" \
         > ssm-params.json
