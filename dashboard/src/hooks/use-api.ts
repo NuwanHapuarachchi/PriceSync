@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   fetchSkus,
   fetchAlerts,
@@ -208,18 +209,26 @@ export function useTriggerCrawl() {
     mutationFn: (payload: { sku_ids?: string[]; all_active?: boolean }) =>
       triggerCrawlApi(payload),
     onSuccess: (data) => {
+      toast.success(`Crawl started — ${data.tasks_enqueued} task(s) enqueued`);
+
       // Poll job status every 3 seconds until complete
       const jobId = data.job_id;
       const pollInterval = setInterval(async () => {
         try {
           const status = await fetchJobStatus(jobId);
-          if (status.status === "completed" || status.status === "failed") {
+          if (status.status === "completed") {
             clearInterval(pollInterval);
+            toast.success(`Crawl completed — ${status.tasks_done ?? status.tasks_enqueued} task(s) done`);
             // Invalidate all data queries to refresh dashboard
             qc.invalidateQueries({ queryKey: ["skus"] });
             qc.invalidateQueries({ queryKey: ["alerts"] });
+            qc.invalidateQueries({ queryKey: ["priceHistory"] });
             qc.invalidateQueries({ queryKey: ["riskScores"] });
             qc.invalidateQueries({ queryKey: ["routingHistory"] });
+          } else if (status.status === "failed") {
+            clearInterval(pollInterval);
+            toast.error("Crawl failed — check worker logs for details");
+            qc.invalidateQueries({ queryKey: ["skus"] });
           }
         } catch {
           clearInterval(pollInterval);
@@ -228,6 +237,9 @@ export function useTriggerCrawl() {
 
       // Safety: stop polling after 5 minutes regardless
       setTimeout(() => clearInterval(pollInterval), 300_000);
+    },
+    onError: (error: Error) => {
+      toast.error(`Crawl failed: ${error.message}`);
     },
   });
 }
