@@ -10,9 +10,14 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # SS-1 / SCR-1 / INF-C2: Install Playwright and Camoufox browser dependencies
+# Camoufox is Firefox-based, so it needs Firefox's system libraries (libgtk-3.so.0,
+# etc.). `--with-deps chromium` only installs Chromium's libs, which is why Camoufox
+# (tier 3) was failing to launch with exit code 255. `install-deps firefox` adds them.
 RUN pip install --no-cache-dir playwright "camoufox[geoip]" && \
     playwright install --with-deps chromium && \
-    python -m camoufox fetch
+    playwright install-deps firefox && \
+    python -m camoufox fetch && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY . .
 
