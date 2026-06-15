@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DeleteSkuButton } from "@/components/delete-sku-button";
 import { useSkus, useAlerts, useRiskScores, useTriggerCrawl } from "@/hooks/use-api";
 import { severityColor, statusColor } from "@/lib/display";
 import type { AlertDisplay, SkuDisplay } from "@/lib/types";
@@ -108,6 +109,7 @@ export function Overview() {
                       <span className="font-mono text-xs text-muted-foreground">
                         {sku.minComp != null ? `$${sku.minComp.toFixed(2)}` : "pending"}
                       </span>
+                      <DeleteSkuButton skuId={sku.id} skuTitle={sku.title} />
                     </div>
                   ))}
                 </div>

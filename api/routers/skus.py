@@ -7,12 +7,14 @@ Fixes F-11: exposes price_event_id in CompetitorPriceSummary.
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 
 from api.dependencies import DbSession
 from api.models.competitor_url import CompetitorUrl
+from api.models.ml_routing_decision import MlRoutingDecision
 from api.models.price_event import PriceEvent
+from api.models.request_log import RequestLog
 from api.models.sku import Sku
 from api.schemas.sku import (
     CompetitorPriceSummary,
@@ -143,6 +145,26 @@ def delete_sku(sku_id: UUID, db: DbSession) -> None:
     sku = db.get(Sku, sku_id)
     if not sku:
         raise HTTPException(status_code=404, detail="SKU not found")
+
+    # request_logs (and their ml_routing_decisions) reference the SKU and its
+    # competitor URLs but have NO ON DELETE CASCADE and are NOT part of the SKU's
+    # ORM cascade. Once a SKU has been crawled, these rows exist, so deleting the
+    # SKU directly would raise a foreign-key violation. Remove them bottom-up first.
+    curl_ids = db.scalars(
+        select(CompetitorUrl.id).where(CompetitorUrl.sku_id == sku_id)
+    ).all()
+    rl_filter = RequestLog.sku_id == sku_id
+    if curl_ids:
+        rl_filter = or_(rl_filter, RequestLog.competitor_url_id.in_(curl_ids))
+    rl_ids = db.scalars(select(RequestLog.id).where(rl_filter)).all()
+    if rl_ids:
+        db.execute(
+            delete(MlRoutingDecision).where(MlRoutingDecision.request_log_id.in_(rl_ids))
+        )
+        db.execute(delete(RequestLog).where(RequestLog.id.in_(rl_ids)))
+
+    # price_events, alerts and competitor_urls are removed via the SKU's ORM
+    # cascade (cascade="all, delete-orphan" on the Sku relationships).
     db.delete(sku)
     db.commit()
 
