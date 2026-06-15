@@ -7,6 +7,7 @@ venv/
 ml/artifacts/*.joblib
 node_modules/
 dashboard/dist/
+*.tsbuildinfo
 .pytest_cache/
 .coverage
 htmlcov/
