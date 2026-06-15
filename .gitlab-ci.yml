@@ -187,14 +187,41 @@ deploy:
         --output text)"
       echo "SSM command ID: $command_id"
 
-      # Wait for SSM command — if it fails, still fetch output for debugging
-      if ! aws ssm wait command-executed --command-id "$command_id" --instance-id "$deploy_instance_id"; then
-        echo "=== SSM command FAILED — fetching output for debugging ==="
-        aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output json || true
-        exit 1
-      fi
-      echo "=== SSM command succeeded ==="
-      aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output text
+      # Poll SSM command status (the default waiter only allows ~100s which
+      # is too short for Docker builds). Poll every 15s for up to 600s.
+      max_wait=600
+      interval=15
+      elapsed=0
+      while [ "$elapsed" -lt "$max_wait" ]; do
+        status="$(aws ssm get-command-invocation \
+          --command-id "$command_id" \
+          --instance-id "$deploy_instance_id" \
+          --query 'Status' --output text 2>/dev/null || echo "Pending")"
+
+        echo "[${elapsed}s] SSM command status: $status"
+
+        case "$status" in
+          Success)
+            echo "=== SSM command succeeded ==="
+            aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output text
+            exit 0
+            ;;
+          Failed|TimedOut|Cancelled|Cancelling)
+            echo "=== SSM command FAILED ($status) — fetching output for debugging ==="
+            aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output json || true
+            exit 1
+            ;;
+          *)
+            # InProgress, Pending, Delayed — keep waiting
+            sleep "$interval"
+            elapsed=$((elapsed + interval))
+            ;;
+        esac
+      done
+
+      echo "=== SSM command timed out after ${max_wait}s (still InProgress) ==="
+      aws ssm get-command-invocation --command-id "$command_id" --instance-id "$deploy_instance_id" --output json || true
+      exit 1
   environment:
     name: '$[[ inputs.deploy_env ]]'
 
