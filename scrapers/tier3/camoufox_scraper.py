@@ -52,6 +52,10 @@ async def scrape(
     # SS-3a fix: use structured proxy dict for Camoufox (same as Playwright format)
     if proxy_config and username:
         launch_kwargs["proxy"] = proxy_config.playwright_dict
+        # geoip=True makes Camoufox align timezone/locale/coords with the proxy's
+        # exit IP, which reduces fingerprint-based blocking (Camoufox warns when a
+        # proxy is set without it). Requires the camoufox[geoip] extra (installed).
+        launch_kwargs["geoip"] = True
 
     start = time.time()
     try:
