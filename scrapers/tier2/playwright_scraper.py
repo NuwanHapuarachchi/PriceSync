@@ -48,7 +48,15 @@ def _upload_screenshot(url: str, image_bytes: bytes) -> str | None:
     """
     key = f"screenshots/{date.today()}/{hashlib.sha256(url.encode()).hexdigest()[:32]}.png"
     if not settings.s3_evidence_bucket:
-        return None
+        try:
+            import os
+            os.makedirs(os.path.dirname(key), exist_ok=True)
+            with open(key, "wb") as f:
+                f.write(image_bytes)
+            return key
+        except Exception as local_exc:
+            logger.warning("Failed to save screenshot locally: %s", local_exc)
+            return None
 
     try:
         s3 = _get_s3_client()
@@ -60,8 +68,16 @@ def _upload_screenshot(url: str, image_bytes: bytes) -> str | None:
         )
         return key
     except Exception:
-        logger.warning("Screenshot upload failed for %s — continuing without evidence", url, exc_info=True)
-        return None
+        logger.warning("Screenshot S3 upload failed for %s — writing locally", url)
+        try:
+            import os
+            os.makedirs(os.path.dirname(key), exist_ok=True)
+            with open(key, "wb") as f:
+                f.write(image_bytes)
+            return key
+        except Exception as local_exc:
+            logger.warning("Failed to save screenshot locally after S3 failure: %s", local_exc)
+            return None
 
 
 async def scrape(

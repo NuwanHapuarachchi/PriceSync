@@ -41,8 +41,13 @@ class Settings(BaseSettings):
     # Standard dashboard exports IP:PORT:USER:PASS where geo is appended to PASS:
     # user:basepass-country-us. Legacy products can set this to "username".
     torch_residential_targeting_placement: str = "password"
-    torch_host_isp: str = "isp.torchlabs.xyz"  # TODO(torch): confirm gateway host
-    torch_port_isp: int = 9999  # TODO(torch): confirm gateway port
+    torch_host_isp: str = ""  # ISP gateway IP (from dashboard IP:PORT:USER:PASS)
+    torch_port_isp: int = 0   # ISP gateway port
+    # ISP proxies use a SEPARATE sub-user from residential. If your dashboard
+    # gives you IP:PORT:USER:PASS, put USER and PASS here.
+    # When blank, falls back to torch_username/torch_password.
+    torch_isp_username: str = ""
+    torch_isp_password: str = ""
 
     # --- Reseller management API (the control plane that mints/renews sub-users) ---
     # Master switch. OFF = use the static torch_username/torch_password above (today's

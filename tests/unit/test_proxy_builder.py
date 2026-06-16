@@ -73,8 +73,8 @@ class TestBuildIspProxy:
         proxy = build_isp_proxy("user1", "pass1")
         url = proxy.url
         assert url.startswith("http://user1:pass1@")
-        # Should use ISP host, not residential
-        assert "isp" in url.lower() or "localhost" in url
+        # Should NOT contain residential gateway
+        assert "nsstandard" not in url
 
     def test_password_url_encoded(self):
         url = build_isp_proxy("user1", "p@ss!").url

@@ -137,10 +137,17 @@ class CredentialManager:
 
     # --------------------------------------------------------------- static
     def _static_credential(self, kind: str) -> ProxyCredential:
+        # ISP proxies may have separate credentials from residential.
+        if kind == KIND_ISP and settings.torch_isp_username:
+            username = settings.torch_isp_username
+            password = settings.torch_isp_password
+        else:
+            username = settings.torch_username
+            password = settings.torch_password
         return ProxyCredential(
             kind=kind,
-            username=settings.torch_username,
-            password=settings.torch_password,
+            username=username,
+            password=password,
             source="static",
             created_at=time.time(),
         )
@@ -333,4 +340,6 @@ def resolve_proxy_credentials(kind: str) -> tuple[str, str]:
         return cred.username, cred.password
     except Exception:  # never let credential resolution break a scrape
         logger.warning("resolve_proxy_credentials(%s) failed — using static env", kind, exc_info=True)
+        if kind == KIND_ISP and settings.torch_isp_username:
+            return settings.torch_isp_username, settings.torch_isp_password
         return settings.torch_username, settings.torch_password
