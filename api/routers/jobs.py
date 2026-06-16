@@ -4,6 +4,7 @@ Fixes OPS-1: Redis-backed job status with progress counters instead of in-memory
 Works correctly across multiple uvicorn workers and survives restarts.
 """
 
+import time
 import uuid
 
 import redis
@@ -75,14 +76,51 @@ def trigger_jobs(payload: JobTriggerRequest, db: DbSession) -> JobStatus:
     # Store job status in Redis with TTL
     r = _get_redis()
     key = _job_key(job_id)
+    created_at = time.time()
     r.hset(key, mapping={
         "status": "enqueued",
         "tasks_total": str(tasks),
         "tasks_done": "0",
+        "created_at": str(created_at),
     })
     r.expire(key, JOB_TTL)
 
-    return JobStatus(job_id=job_id, status="enqueued", tasks_enqueued=tasks)
+    # Track in recent jobs list
+    r.lpush("pricesync:recent_jobs", job_id)
+    r.ltrim("pricesync:recent_jobs", 0, 99)
+
+    return JobStatus(job_id=job_id, status="enqueued", tasks_enqueued=tasks, created_at=created_at)
+
+
+@router.get("", response_model=list[JobStatus])
+def get_recent_jobs(limit: int = 50) -> list[JobStatus]:
+    r = _get_redis()
+    job_ids = r.lrange("pricesync:recent_jobs", 0, limit - 1)
+    jobs = []
+    for job_id in job_ids:
+        key = _job_key(job_id)
+        info = r.hgetall(key)
+        if not info:
+            continue
+        tasks_total = int(info.get("tasks_total", 0))
+        tasks_done = int(info.get("tasks_done", 0))
+        status = info.get("status", "unknown")
+        created_at_val = info.get("created_at")
+        created_at = float(created_at_val) if created_at_val else None
+
+        if status != "completed" and tasks_total > 0 and tasks_done > 0:
+            status = "in_progress"
+
+        jobs.append(
+            JobStatus(
+                job_id=job_id,
+                status=status,
+                tasks_enqueued=tasks_total,
+                tasks_done=tasks_done,
+                created_at=created_at,
+            )
+        )
+    return jobs
 
 
 @router.get("/{job_id}", response_model=JobStatus)
@@ -96,6 +134,8 @@ def get_job_status(job_id: str) -> JobStatus:
     tasks_total = int(info.get("tasks_total", 0))
     tasks_done = int(info.get("tasks_done", 0))
     status = info.get("status", "unknown")
+    created_at_val = info.get("created_at")
+    created_at = float(created_at_val) if created_at_val else None
 
     # Derive status from progress
     if status != "completed" and tasks_total > 0 and tasks_done > 0:
@@ -106,4 +146,6 @@ def get_job_status(job_id: str) -> JobStatus:
         status=status,
         tasks_enqueued=tasks_total,
         tasks_done=tasks_done,
+        created_at=created_at,
     )
+

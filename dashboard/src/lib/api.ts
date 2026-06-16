@@ -95,6 +95,10 @@ export function triggerCrawl(payload: {
   return request("/jobs/trigger", { method: "POST", body: JSON.stringify(payload) });
 }
 
+export function fetchRecentJobs(limit = 50): Promise<JobStatus[]> {
+  return request(`/jobs?limit=${limit}`);
+}
+
 export function fetchJobStatus(jobId: string): Promise<JobStatus> {
   return request(`/jobs/${jobId}`);
 }

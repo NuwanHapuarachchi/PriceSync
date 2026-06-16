@@ -79,7 +79,9 @@ export interface JobStatus {
   message: string | null;
   tasks_enqueued: number;
   tasks_done: number; // OPS-1: progress tracking
+  created_at?: number;
 }
+
 
 export interface RiskScore {
   domain: string;

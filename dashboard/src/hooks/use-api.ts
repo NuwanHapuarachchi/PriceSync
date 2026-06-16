@@ -8,6 +8,7 @@ import {
   fetchScreenshotUrl,
   triggerCrawl as triggerCrawlApi,
   fetchJobStatus,
+  fetchRecentJobs,
   fetchRiskScores,
   fetchRoutingHistory,
   fetchHealth,
@@ -189,6 +190,15 @@ export function useHealth() {
     queryFn: fetchHealth,
     staleTime: 10_000,
     refetchInterval: 30_000,
+  });
+}
+
+export function useRecentJobs(limit = 50) {
+  return useQuery({
+    queryKey: ["recentJobs", limit],
+    queryFn: () => fetchRecentJobs(limit),
+    refetchInterval: 5000,
+    staleTime: 5000,
   });
 }
 
