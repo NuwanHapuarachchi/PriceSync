@@ -1,7 +1,8 @@
 variable "env" { type = string }
 
 resource "aws_s3_bucket" "frontend" {
-  bucket = "pricesync-dashboard-${var.env}"
+  bucket        = "pricesync-dashboard-${var.env}"
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_website_configuration" "frontend" {
@@ -11,7 +12,8 @@ resource "aws_s3_bucket_website_configuration" "frontend" {
 }
 
 resource "aws_s3_bucket" "evidence" {
-  bucket = "pricesync-evidence-${var.env}"
+  bucket        = "pricesync-evidence-${var.env}"
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "evidence" {
