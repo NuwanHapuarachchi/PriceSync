@@ -28,7 +28,16 @@ def risk_scores(db: DbSession) -> list[dict]:
             """
         )
     ).mappings()
-    return [dict(r) for r in rows]
+    # Cast SQL Decimal/AVG to plain float/int — otherwise it serializes as a JSON
+    # string and the dashboard's `sum + block_rate` becomes NaN ("Avg block rate NaN%").
+    return [
+        {
+            "domain": r["domain"],
+            "block_rate": float(r["block_rate"]) if r["block_rate"] is not None else 0.0,
+            "sample_size": int(r["sample_size"]),
+        }
+        for r in rows
+    ]
 
 
 @router.get("/routing-history")

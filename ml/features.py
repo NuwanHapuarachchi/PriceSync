@@ -53,11 +53,23 @@ def deterministic_hash(s: str) -> int:
 
 
 def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
-    # ML-2 fix: uses md5-based hash for domain/geo to match serving code
+    """Load training rows from request_logs.
+
+    ML-2 fix: domain/geo are returned RAW and hashed in Python with
+    deterministic_hash() below — the exact same function the serving path
+    (workers/tasks/crawl.py) uses. Previously the hashes were computed in SQL
+    with a different formula, so the model trained on one encoding and predicted
+    on another, making domain/geo pure noise at inference.
+
+    prior_block_rate / prior_captcha_rate are partitioned by `domain` only (not
+    domain+proxy_type) to match what the serving path computes — at request time
+    the proxy_type isn't chosen yet, so it can't be part of the prior.
+    """
     query = text(
         """
         SELECT
-            ('x' || left(md5(domain), 8))::bit(32)::int::bigint AS domain_hash,
+            domain,
+            COALESCE(geo_country_code, 'US') AS geo_raw,
             COALESCE(page_type, 0) AS page_type,
             CASE proxy_type
                 WHEN 'residential_rotating' THEN 0
@@ -66,28 +78,31 @@ def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:
                 WHEN 'residential_sticky_camoufox' THEN 2
                 ELSE 0
             END AS proxy_type,
-            COALESCE(('x' || left(md5(COALESCE(geo_country_code, 'US')), 8))::bit(32)::int::bigint, 0) AS geo_country_code,
             COALESCE(session_request_n, 0) AS session_request_n,
             COALESCE(session_age_minutes, 0) AS session_age_minutes,
             EXTRACT(HOUR FROM created_at)::int AS hour_of_day,
             COALESCE(
                 AVG(CASE WHEN NOT extraction_success THEN 1.0 ELSE 0.0 END)
-                    OVER (PARTITION BY domain, proxy_type
+                    OVER (PARTITION BY domain
                           ORDER BY created_at
                           ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING),
                 0.2
             ) AS prior_block_rate_7d,
             COALESCE(
                 AVG(CASE WHEN captcha_signal THEN 1.0 ELSE 0.0 END)
-                    OVER (PARTITION BY domain, proxy_type
+                    OVER (PARTITION BY domain
                           ORDER BY created_at
                           ROWS BETWEEN 10000 PRECEDING AND 1 PRECEDING),
                 0.0
             ) AS prior_captcha_rate_7d,
-            extraction_success::int
+            extraction_success::int AS extraction_success
         FROM request_logs
         WHERE created_at > NOW() - MAKE_INTERVAL(days => :lookback_days)
         ORDER BY created_at
         """
     )
-    return pd.read_sql(query, engine, params={"lookback_days": lookback_days})
+    df = pd.read_sql(query, engine, params={"lookback_days": lookback_days})
+    # ML-2 fix: hash in Python so it matches the serving path EXACTLY.
+    df["domain_hash"] = df["domain"].apply(lambda d: deterministic_hash(d or ""))
+    df["geo_country_code"] = df["geo_raw"].apply(lambda g: deterministic_hash(g or "US"))
+    return df

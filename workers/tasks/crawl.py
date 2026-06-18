@@ -8,7 +8,6 @@ Integrates OPS-1: passes job_id to update Redis-backed progress counters.
 """
 
 import asyncio
-import hashlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -28,6 +27,7 @@ from api.models.request_log import RequestLog
 from api.services.alert_engine import evaluate_alerts
 from api.services.price_normalizer import compute_total_landed, normalize_price
 from extractors.registry import get_extractor
+from ml.features import deterministic_hash
 from normalizer.confidence_scorer import compute_confidence
 from proxy.session_manager import SessionManager
 from scrapers.dispatcher import dispatch
@@ -44,11 +44,6 @@ def _get_redis() -> redis.Redis:
     if _redis_client is None:
         _redis_client = redis.from_url(settings.redis_url)
     return _redis_client
-
-
-def _deterministic_hash(s: str) -> int:
-    """ML-2 fix: deterministic hash that's consistent across processes/runs."""
-    return int(hashlib.md5(s.encode()).hexdigest(), 16) % (10**9)
 
 
 def _classify_error(result) -> str | None:
@@ -89,12 +84,12 @@ def _build_features(domain: str, geo: str, db: Session) -> dict:
     ).mappings().first()
 
     return {
-        # ML-2 fix: use deterministic hash consistent with training
-        "domain_hash": _deterministic_hash(domain),
+        # ML-2 fix: shared deterministic_hash (same fn as training in ml/features.py)
+        "domain_hash": deterministic_hash(domain),
         "page_type": 0,
         "proxy_type": 0,
         "proxy_type_label": "residential_rotating",
-        "geo_country_code": _deterministic_hash(geo),
+        "geo_country_code": deterministic_hash(geo or "US"),
         "session_request_n": 0,
         "session_age_minutes": 0,
         "hour_of_day": datetime.now(UTC).hour,
