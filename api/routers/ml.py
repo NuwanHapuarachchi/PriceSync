@@ -32,8 +32,8 @@ def risk_scores(db: DbSession) -> list[dict]:
     return [
         {
             "domain": r["domain"],
-            "block_rate": float(r["block_rate"]) if r["block_rate"] is not None else 0.0,
-            "sample_size": int(r["sample_size"]),
+            "block_rate": float(r["block_rate"] or 0.0),
+            "sample_size": int(r["sample_size"] or 0),
         }
         for r in rows
     ]

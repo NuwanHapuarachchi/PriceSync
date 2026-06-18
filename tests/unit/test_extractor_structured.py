@@ -62,6 +62,27 @@ def test_price_specification_nested():
     assert out["price"] == 89.95
 
 
+def test_capitalized_schema_offer_keys():
+    html = _wrap(
+        '{"@type":"Product","Offers":[{"Availability":"https://schema.org/Discontinued",'
+        '"PriceCurrency":"AUD","Price":3299.00,"@type":"Offer"}]}'
+    )
+    out = extract(html)
+    assert out["price"] == 3299.0
+    assert out["currency"] == "AUD"
+    assert out["stock_status"] == "out_of_stock"
+
+
+def test_itemprop_visible_hero_price():
+    html = (
+        '<section><span itemProp="priceCurrency">USD</span>'
+        '<span itemProp="price" data-seo-id="hero-price">Now $2,345.00</span></section>'
+    )
+    out = extract(html)
+    assert out["price"] == 2345.0
+    assert out["currency"] == "USD"
+
+
 def test_price_with_thousands_comma():
     html = _wrap('{"@type":"Product","offers":{"price":"1,599.99","priceCurrency":"USD"}}')
     assert extract(html)["price"] == 1599.99

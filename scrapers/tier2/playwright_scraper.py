@@ -108,12 +108,15 @@ async def scrape(
         session = session_mgr.get_or_create(domain, geo or "US", username, password)
         sid = session["session_id"]
         if isp_gateway_configured():
-            # Real ISP gateway available → route the sticky session through it.
-            proxy_config = build_isp_proxy(username, password, country=geo, session_id=sid)
+            # Real ISP gateway configured → use ISP creds directly (raw), exactly
+            # like the working ISP path. ISP sub-users are geo-fixed, so no extra
+            # password targeting is added.
+            proxy_config = build_isp_proxy(username, password)
             proxy_type = "isp_sticky"
         else:
             # ISP gateway not configured yet → fall back to a residential sticky
-            # session. Labelled honestly so logs/ML reflect what was actually used.
+            # session (instead of a broken ":0" host). Labelled honestly so logs/ML
+            # reflect what was actually used.
             proxy_config, sid = build_sticky_proxy(
                 username,
                 password,

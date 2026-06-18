@@ -80,6 +80,36 @@ class TestDispatchTierFallback:
             assert result.tier_used == 1
             mock_t1.scrape.assert_called_once()
 
+    async def test_tier1_without_price_escalates_to_tier2(self, mock_session_mgr, low_risk_features):
+        t1_result = ScrapeResult(
+            url="https://www.newegg.com/product",
+            success=True,
+            raw_html="<html>No price here</html>",
+            tier_used=1,
+        )
+        t2_result = ScrapeResult(
+            url="https://www.newegg.com/product",
+            success=True,
+            raw_html="<html>$1,999.99</html>",
+            tier_used=2,
+        )
+        extractor = lambda html: {"price": 1999.99 if "$" in html else None}
+        with (
+            patch("scrapers.dispatcher.t1") as mock_t1,
+            patch("scrapers.dispatcher.t2") as mock_t2,
+        ):
+            mock_t1.scrape = AsyncMock(return_value=t1_result)
+            mock_t2.scrape = AsyncMock(return_value=t2_result)
+            result, _ = await dispatch(
+                "https://www.newegg.com/product",
+                "US",
+                mock_session_mgr,
+                low_risk_features,
+                extractor=extractor,
+            )
+            assert result.success is True
+            assert result.tier_used == 2
+
     async def test_tier1_captcha_escalates_to_tier2(self, mock_session_mgr, low_risk_features):
         t1_fail = ScrapeResult(
             url="https://www.newegg.com/product",

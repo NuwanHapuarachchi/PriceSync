@@ -29,6 +29,28 @@ class TestParseUSD:
         price, currency = parse_price_from_text("$0.99")
         assert price == 0.99
 
+    def test_aud_prefix(self):
+        price, currency = parse_price_from_text("AUD 3299.00")
+        assert price == 3299.00
+        assert currency == "AUD"
+
+
+class TestParseEuropeanSuffix:
+    def test_euro_prefix_with_dot_thousands_and_comma_decimal(self):
+        price, currency = parse_price_from_text("€1.500,00")
+        assert price == 1500.00
+        assert currency == "EUR"
+
+    def test_euro_suffix_with_decimal_comma(self):
+        price, currency = parse_price_from_text("Prix 2 239,95€")
+        assert price == 2239.95
+        assert currency == "EUR"
+
+    def test_ldlc_euro_cents_after_symbol(self):
+        price, currency = parse_price_from_text("Last price 2\xa0239€95")
+        assert price == 2239.95
+        assert currency == "EUR"
+
 
 class TestEdgeCases:
     def test_missing_price(self):

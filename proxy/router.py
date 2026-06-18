@@ -18,6 +18,7 @@ RISK_THRESHOLDS = {
 
 # SCR-7 fix: epsilon exploration to prevent death-spiral
 EPSILON_PROBE_RATE = 0.05  # 1 in 20 requests skip the abort
+MIN_ABORT_SAMPLE_SIZE = 10
 
 
 def _fallback_risk(features: dict) -> float:
@@ -47,6 +48,15 @@ def get_routing_decision(features: dict) -> dict:
     except Exception:
         logger.warning("ML predictor unavailable, using rule-based fallback", exc_info=True)
         risk = _fallback_risk(features)
+
+    sample_size = int(features.get("prior_sample_size_7d") or 0)
+    if sample_size < MIN_ABORT_SAMPLE_SIZE and risk >= RISK_THRESHOLDS["slow_down"]:
+        logger.info(
+            "Capping ML risk %.4f to slow_down; only %d recent samples",
+            risk,
+            sample_size,
+        )
+        risk = RISK_THRESHOLDS["slow_down"] - 0.001
 
     if risk < RISK_THRESHOLDS["proceed"]:
         action = "proceed"
