@@ -96,6 +96,12 @@ export interface RoutingDecision {
   proxy_type: string;
   model_version: string | null;
   created_at: string;
+  // Per-crawl proxy metadata (item 4) — joined from request_logs
+  domain?: string | null;
+  country?: string | null;
+  tier_used?: number | null;
+  http_status?: number | null;
+  captcha?: boolean | null;
 }
 
 export interface HealthStatus {

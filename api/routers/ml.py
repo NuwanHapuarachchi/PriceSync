@@ -4,10 +4,9 @@ Fixes BUG-4: uses `is not None` instead of truthiness check for Decimal("0").
 """
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select, text
+from sqlalchemy import text
 
 from api.dependencies import DbSession
-from api.models.ml_routing_decision import MlRoutingDecision
 
 router = APIRouter(prefix="/ml", tags=["ml"])
 
@@ -42,18 +41,39 @@ def risk_scores(db: DbSession) -> list[dict]:
 
 @router.get("/routing-history")
 def routing_history(db: DbSession, limit: int = Query(50, ge=1, le=500)) -> list[dict]:
-    decisions = db.scalars(
-        select(MlRoutingDecision).order_by(MlRoutingDecision.created_at.desc()).limit(limit)
-    ).all()
+    """Recent routing decisions joined with the actual request outcome, so the
+    UI can show per-crawl proxy metadata: country, tier, domain, http status,
+    and whether the router rotated / switched proxy (the `action`)."""
+    rows = db.execute(
+        text(
+            """
+            SELECT d.id, d.block_risk, d.action, d.proxy_type, d.model_version,
+                   d.created_at,
+                   r.domain, r.geo_country_code, r.tier_used, r.http_status,
+                   r.captcha_signal
+            FROM ml_routing_decisions d
+            LEFT JOIN request_logs r ON r.id = d.request_log_id
+            ORDER BY d.created_at DESC
+            LIMIT :limit
+            """
+        ),
+        {"limit": limit},
+    ).mappings()
     return [
         {
-            "id": d.id,
+            "id": str(r["id"]),
             # BUG-4 fix: use `is not None` — Decimal("0") is falsy but legitimate
-            "block_risk": float(d.block_risk) if d.block_risk is not None else None,
-            "action": d.action,
-            "proxy_type": d.proxy_type,
-            "model_version": d.model_version,
-            "created_at": d.created_at.isoformat(),
+            "block_risk": float(r["block_risk"]) if r["block_risk"] is not None else None,
+            "action": r["action"],
+            "proxy_type": r["proxy_type"],
+            "model_version": r["model_version"],
+            "created_at": r["created_at"].isoformat(),
+            # Per-crawl proxy metadata (item 4)
+            "domain": r["domain"],
+            "country": r["geo_country_code"],
+            "tier_used": r["tier_used"],
+            "http_status": r["http_status"],
+            "captcha": r["captcha_signal"],
         }
-        for d in decisions
+        for r in rows
     ]
