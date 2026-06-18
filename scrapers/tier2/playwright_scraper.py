@@ -17,7 +17,7 @@ from proxy.credential_manager import (
     KIND_RESIDENTIAL,
     resolve_proxy_credentials,
 )
-from proxy.proxy_builder import build_rotating_proxy, build_sticky_proxy
+from proxy.proxy_builder import build_isp_proxy, build_rotating_proxy
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
@@ -101,12 +101,8 @@ async def scrape(
     if use_sticky and session_mgr:
         username, password = resolve_proxy_credentials(KIND_ISP)
         session = session_mgr.get_or_create(domain, geo or "US", username, password)
-        proxy_config, sid = build_sticky_proxy(
-            username,
-            password,
-            country=geo,
-            session_id=session["session_id"],
-        )
+        sid = session["session_id"]
+        proxy_config = build_isp_proxy(username, password)
         proxy_type = "isp_sticky"
     else:
         username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)

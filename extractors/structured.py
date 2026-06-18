@@ -41,6 +41,14 @@ _META_AVAIL_RE = re.compile(
     r'|itemprop=["\']availability["\'])[^>]+content=["\']([^"\']+)["\']',
     re.IGNORECASE,
 )
+_ITEMPROP_PRICE_TEXT_RE = re.compile(
+    r'<[^>]+itemprop=["\']price["\'][^>]*>\s*(?:Now\s*)?([^<]+)</[^>]+>',
+    re.IGNORECASE,
+)
+_PRICE_STRING_RE = re.compile(
+    r'["\\](?:priceString|priceDisplay)["\\]\s*:\s*["\\]([^"\\]+)["\\]',
+    re.IGNORECASE,
+)
 
 
 def _to_price(val) -> float | None:
@@ -49,15 +57,33 @@ def _to_price(val) -> float | None:
         return None
     if isinstance(val, (int, float)):
         return float(val) if val > 0 else None
-    s = str(val).strip().replace(",", "")
-    m = re.search(r"[0-9]+(?:\.[0-9]+)?", s)
+    s = str(val).strip().replace("\xa0", " ").replace("&nbsp;", " ")
+    m = re.search(r"[0-9][0-9\s.,]*", s)
     if not m:
         return None
+    raw = re.sub(r"\s+", "", m.group(0))
+    if "," in raw and "." in raw:
+        if raw.rfind(",") > raw.rfind("."):
+            raw = raw.replace(".", "").replace(",", ".")
+        else:
+            raw = raw.replace(",", "")
+    elif "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    else:
+        raw = raw.replace(",", "")
     try:
-        f = float(m.group(0))
+        f = float(raw)
     except ValueError:
         return None
     return f if f > 0 else None
+
+
+def _get_ci(node: dict, *keys):
+    wanted = {key.lower() for key in keys}
+    for key, value in node.items():
+        if str(key).lower() in wanted:
+            return value
+    return None
 
 
 def _availability_to_stock(val) -> str | None:
@@ -77,7 +103,7 @@ def _availability_to_stock(val) -> str | None:
 def _iter_offers(node):
     """Yield offer-like dicts found anywhere in a parsed JSON-LD structure."""
     if isinstance(node, dict):
-        offers = node.get("offers")
+        offers = _get_ci(node, "offers")
         if isinstance(offers, list):
             for o in offers:
                 if isinstance(o, dict):
@@ -85,8 +111,8 @@ def _iter_offers(node):
         elif isinstance(offers, dict):
             yield offers
         # Recurse into common container keys.
-        for key in ("@graph", "mainEntity", "itemListElement", "hasVariant"):
-            sub = node.get(key)
+        for key in ("@graph", "mainEntity", "itemListElement", "hasVariant", "conditionOffers"):
+            sub = _get_ci(node, key)
             if sub is not None:
                 yield from _iter_offers(sub)
     elif isinstance(node, list):
@@ -96,16 +122,21 @@ def _iter_offers(node):
 
 def _price_from_offer(offer: dict):
     """Return (price, currency) from a schema.org Offer / AggregateOffer dict."""
-    for key in ("price", "lowPrice", "highPrice"):
-        p = _to_price(offer.get(key))
+    for key in ("price", "currentPrice", "salePrice", "finalPrice", "lowPrice", "highPrice"):
+        p = _to_price(_get_ci(offer, key))
         if p is not None:
-            return p, offer.get("priceCurrency")
-    spec = offer.get("priceSpecification")
+            return p, _get_ci(offer, "priceCurrency", "currency")
+    spec = _get_ci(offer, "priceSpecification")
     specs = spec if isinstance(spec, list) else [spec] if isinstance(spec, dict) else []
     for s in specs:
-        p = _to_price(s.get("price"))
+        p = _to_price(_get_ci(s, "price"))
         if p is not None:
-            return p, s.get("priceCurrency") or offer.get("priceCurrency")
+            return p, _get_ci(s, "priceCurrency", "currency") or _get_ci(offer, "priceCurrency", "currency")
+    nested = _get_ci(offer, "price")
+    if isinstance(nested, dict):
+        p = _to_price(_get_ci(nested, "price", "value"))
+        if p is not None:
+            return p, _get_ci(nested, "priceCurrency", "currency") or _get_ci(offer, "priceCurrency", "currency")
     return None, None
 
 
@@ -124,7 +155,9 @@ def _from_jsonld(html: str) -> dict | None:
                 return {
                     "price": price,
                     "currency": (currency or "USD").upper(),
-                    "stock_status": _availability_to_stock(offer.get("availability")),
+                    "stock_status": _availability_to_stock(
+                        _get_ci(offer, "availability", "availabilityStatus")
+                    ),
                 }
     return None
 
@@ -145,6 +178,39 @@ def _from_meta(html: str) -> dict | None:
     }
 
 
+def _from_itemprop_text(html: str) -> dict | None:
+    match = _ITEMPROP_PRICE_TEXT_RE.search(html)
+    if not match:
+        return None
+    price = _to_price(match.group(1))
+    if price is None:
+        return None
+    cur = _META_CURRENCY_RE.search(html)
+    return {
+        "price": price,
+        "currency": (cur.group(1).upper() if cur else "USD"),
+        "stock_status": None,
+    }
+
+
+def _from_embedded_price_string(html: str) -> dict | None:
+    # Last-resort app-state fallback for sites that serialize offer values as
+    # escaped JSON strings. Still requires an explicit priceString/priceDisplay key.
+    for match in _PRICE_STRING_RE.finditer(html):
+        price = _to_price(match.group(1))
+        if price is not None:
+            currency = "USD"
+            value = match.group(1)
+            if "€" in value:
+                currency = "EUR"
+            elif "£" in value:
+                currency = "GBP"
+            elif "A$" in value or "AUD" in value.upper():
+                currency = "AUD"
+            return {"price": price, "currency": currency, "stock_status": None}
+    return None
+
+
 def extract(html: str) -> dict:
     """Extract {price, currency, stock_status, shipping_cost} from structured data.
 
@@ -154,7 +220,7 @@ def extract(html: str) -> dict:
     result = {"price": None, "currency": None, "stock_status": None, "shipping_cost": None}
     if not html:
         return result
-    found = _from_jsonld(html) or _from_meta(html)
+    found = _from_jsonld(html) or _from_meta(html) or _from_itemprop_text(html) or _from_embedded_price_string(html)
     if found:
         result.update(found)
     return result

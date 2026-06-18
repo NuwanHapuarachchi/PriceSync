@@ -31,6 +31,7 @@ from extractors.registry import get_extractor
 from normalizer.confidence_scorer import compute_confidence
 from proxy.session_manager import SessionManager
 from scrapers.dispatcher import dispatch
+from scrapers.tier2 import playwright_scraper as screenshot_scraper
 from workers import celery_app
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,8 @@ def _build_features(domain: str, geo: str, db: Session) -> dict:
             """
             SELECT
                 AVG(CASE WHEN NOT extraction_success THEN 1.0 ELSE 0.0 END) AS prior_block_rate_7d,
-                AVG(CASE WHEN captcha_signal THEN 1.0 ELSE 0.0 END) AS prior_captcha_rate_7d
+                AVG(CASE WHEN captcha_signal THEN 1.0 ELSE 0.0 END) AS prior_captcha_rate_7d,
+                COUNT(*) AS prior_sample_size_7d
             FROM request_logs
             WHERE domain = :domain
               AND created_at > NOW() - INTERVAL '7 days'
@@ -100,7 +102,31 @@ def _build_features(domain: str, geo: str, db: Session) -> dict:
         "hour_of_day": datetime.now(UTC).hour,
         "prior_block_rate_7d": float(row["prior_block_rate_7d"] or 0.2) if row else 0.2,
         "prior_captcha_rate_7d": float(row["prior_captcha_rate_7d"] or 0.0) if row else 0.0,
+        "prior_sample_size_7d": int(row["prior_sample_size_7d"] or 0) if row else 0,
     }
+
+
+def _capture_evidence_screenshot(
+    url: str,
+    domain: str,
+    geo: str,
+    session_mgr: SessionManager,
+) -> str | None:
+    """Capture browser evidence for Tier 1 successes, which do not screenshot."""
+    try:
+        evidence = asyncio.run(
+            screenshot_scraper.scrape(
+                url,
+                domain,
+                geo=geo,
+                use_sticky=False,
+                session_mgr=session_mgr,
+            )
+        )
+        return evidence.screenshot_path
+    except Exception:
+        logger.warning("Evidence screenshot capture failed for %s", url, exc_info=True)
+        return None
 
 
 def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | None = None) -> dict:
@@ -115,7 +141,10 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
 
         domain = tldextract.extract(curl.url).registered_domain
         features = _build_features(domain, geo, db)
-        result, decision = asyncio.run(dispatch(curl.url, geo, session_mgr, features))
+        extractor = get_extractor(domain)
+        result, decision = asyncio.run(
+            dispatch(curl.url, geo, session_mgr, features, extractor=extractor)
+        )
 
         # WRK-1 fix: build request_log early — it will be saved on success AND failure
         request_log = RequestLog(
@@ -138,7 +167,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
         extracted = {}
         if result.raw_html:
             try:
-                extracted = get_extractor(domain)(result.raw_html)
+                extracted = extractor(result.raw_html)
                 price = extracted.get("price")
                 stock = extracted.get("stock_status")
                 result.confidence = compute_confidence(result, price, stock)
@@ -170,6 +199,14 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
 
         price_event_id = None
         if request_log.extraction_success and result.price is not None:
+            if not result.screenshot_path and result.tier_used == 1:
+                result.screenshot_path = _capture_evidence_screenshot(
+                    curl.url,
+                    domain,
+                    geo,
+                    session_mgr,
+                )
+
             price_usd = normalize_price(result.price, result.currency)
             shipping = result.shipping_cost or 0
             event = PriceEvent(

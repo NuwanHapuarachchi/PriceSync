@@ -28,7 +28,14 @@ def risk_scores(db: DbSession) -> list[dict]:
             """
         )
     ).mappings()
-    return [dict(r) for r in rows]
+    return [
+        {
+            "domain": r["domain"],
+            "block_rate": float(r["block_rate"] or 0.0),
+            "sample_size": int(r["sample_size"] or 0),
+        }
+        for r in rows
+    ]
 
 
 @router.get("/routing-history")

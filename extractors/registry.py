@@ -12,6 +12,10 @@ EXTRACTORS = {
     "walmart.com": structured.extract,
     "bhphotovideo.com": structured.extract,
     "adorama.com": structured.extract,
+    "antonline.com": structured.extract,
+    "mwave.com.au": structured.extract,
+    "pccomponentes.com": structured.extract,
+    "caseking.de": structured.extract,
 }
 
 

@@ -12,9 +12,9 @@ export function Proxy() {
   const { data: routingHistory, isLoading: routingLoading, error: routingError } = useRoutingHistory();
 
   const domainsTracked = riskScores?.length ?? 0;
-  const sampleSize = riskScores?.reduce((sum, row) => sum + row.sample_size, 0) ?? 0;
+  const sampleSize = riskScores?.reduce((sum, row) => sum + Number(row.sample_size), 0) ?? 0;
   const avgBlockRate = riskScores?.length
-    ? riskScores.reduce((sum, row) => sum + row.block_rate, 0) / riskScores.length
+    ? riskScores.reduce((sum, row) => sum + Number(row.block_rate), 0) / riskScores.length
     : null;
   const lastDecision = routingHistory?.[0];
 
@@ -65,8 +65,8 @@ export function Proxy() {
                     {riskScores.map((row) => (
                       <tr key={row.domain}>
                         <td className="px-4 py-3 font-mono text-xs">{row.domain}</td>
-                        <td className="px-4 py-3 text-right font-mono">{(row.block_rate * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-right font-mono">{row.sample_size.toLocaleString()}</td>
+                        <td className="px-4 py-3 text-right font-mono">{(Number(row.block_rate) * 100).toFixed(1)}%</td>
+                        <td className="px-4 py-3 text-right font-mono">{Number(row.sample_size).toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -6,6 +6,7 @@ Fixes SCR-9: retires sticky sessions on block.
 """
 
 import logging
+from collections.abc import Callable
 
 import tldextract
 
@@ -33,6 +34,17 @@ PERMANENT_ERRORS = frozenset({
 })
 
 
+def _missing_required_price(result: ScrapeResult, extractor: Callable[[str], dict] | None) -> bool:
+    if not extractor or not result.success or not result.raw_html:
+        return False
+    try:
+        extracted = extractor(result.raw_html)
+    except Exception:
+        logger.warning("Extractor failed during dispatch validation", exc_info=True)
+        return True
+    return extracted.get("price") is None
+
+
 def _should_escalate(result: ScrapeResult) -> bool:
     """Determine if a failed result should escalate to the next tier.
 
@@ -58,6 +70,7 @@ async def dispatch(
     geo: str | None,
     session_mgr: SessionManager,
     features: dict,
+    extractor: Callable[[str], dict] | None = None,
 ) -> tuple[ScrapeResult, dict]:
     domain = tldextract.extract(url).registered_domain
     decision = get_routing_decision(features)
@@ -90,6 +103,15 @@ async def dispatch(
             )
         else:
             result = await t3.scrape(url, domain, geo=geo, session_mgr=session_mgr)
+
+        if result.success and _missing_required_price(result, extractor):
+            result.success = False
+            result.error = "price extraction missing"
+            logger.info(
+                "Tier %d returned a page for %s but no price was extracted — escalating",
+                tier,
+                domain,
+            )
 
         if result.success:
             # Preserve the actual proxy_type from the scraper, don't overwrite
