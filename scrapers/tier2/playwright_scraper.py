@@ -176,6 +176,7 @@ async def scrape(
             screenshot_path=s3_key,
             proxy_type=proxy_type,
             session_id=sid,
+            proxy_url=proxy_config.url if proxy_config else None,
             tier_used=2,
         )
     except Exception as exc:

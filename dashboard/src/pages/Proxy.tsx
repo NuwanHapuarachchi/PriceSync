@@ -100,7 +100,9 @@ export function Proxy() {
                       <tr>
                         <th className="px-3 py-3 text-left font-medium">Domain</th>
                         <th className="px-3 py-3 text-left font-medium">Country</th>
+                        <th className="px-3 py-3 text-left font-medium">Exit IP</th>
                         <th className="px-3 py-3 text-left font-medium">Tier</th>
+                        <th className="px-3 py-3 text-left font-medium">Status</th>
                         <th className="px-3 py-3 text-left font-medium">Action</th>
                         <th className="px-3 py-3 text-left font-medium">Proxy</th>
                         <th className="px-3 py-3 text-right font-medium">Risk</th>
@@ -112,8 +114,18 @@ export function Proxy() {
                         <tr key={row.id}>
                           <td className="px-3 py-3 font-mono text-xs">{row.domain ?? "—"}</td>
                           <td className="px-3 py-3 font-mono text-xs uppercase">{row.country ?? "—"}</td>
+                          <td className="px-3 py-3 font-mono text-xs">{row.exit_ip ?? "—"}</td>
                           <td className="px-3 py-3 font-mono text-xs">
                             {row.tier_used != null ? `T${row.tier_used}` : "—"}
+                          </td>
+                          <td className="px-3 py-3">
+                            {row.success == null ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : row.success ? (
+                              <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ ok</span>
+                            ) : (
+                              <span className="font-medium text-destructive">✗ fail</span>
+                            )}
                           </td>
                           <td className="px-3 py-3">
                             <Badge variant="outline" className="text-[10px]">{row.action}</Badge>

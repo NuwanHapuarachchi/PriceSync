@@ -102,6 +102,8 @@ export interface RoutingDecision {
   tier_used?: number | null;
   http_status?: number | null;
   captcha?: boolean | null;
+  exit_ip?: string | null;
+  success?: boolean | null;
 }
 
 export interface HealthStatus {

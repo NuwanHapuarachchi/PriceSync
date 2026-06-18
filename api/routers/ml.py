@@ -50,7 +50,7 @@ def routing_history(db: DbSession, limit: int = Query(50, ge=1, le=500)) -> list
             SELECT d.id, d.block_risk, d.action, d.proxy_type, d.model_version,
                    d.created_at,
                    r.domain, r.geo_country_code, r.tier_used, r.http_status,
-                   r.captcha_signal
+                   r.captcha_signal, r.exit_ip, r.extraction_success
             FROM ml_routing_decisions d
             LEFT JOIN request_logs r ON r.id = d.request_log_id
             ORDER BY d.created_at DESC
@@ -74,6 +74,8 @@ def routing_history(db: DbSession, limit: int = Query(50, ge=1, le=500)) -> list
             "tier_used": r["tier_used"],
             "http_status": r["http_status"],
             "captcha": r["captcha_signal"],
+            "exit_ip": r["exit_ip"],
+            "success": r["extraction_success"],
         }
         for r in rows
     ]

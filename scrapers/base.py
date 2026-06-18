@@ -21,4 +21,7 @@ class ScrapeResult:
     session_id: str | None = None
     tier_used: int | None = None
     error: str | None = None
+    # Best-effort proxy exit IP + the proxy URL used (for per-attempt stats).
+    exit_ip: str | None = None
+    proxy_url: str | None = None
     scraped_at: datetime = field(default_factory=lambda: datetime.now(UTC))

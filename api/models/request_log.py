@@ -31,4 +31,5 @@ class RequestLog(Base):
     extraction_success: Mapped[bool] = mapped_column(Boolean, nullable=False)
     error_type: Mapped[str | None] = mapped_column(Text)
     tier_used: Mapped[int | None] = mapped_column(SmallInteger)
+    exit_ip: Mapped[str | None] = mapped_column(Text)  # proxy exit IP (best-effort)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

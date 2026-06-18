@@ -29,6 +29,7 @@ from api.services.price_normalizer import compute_total_landed, normalize_price
 from extractors.registry import get_extractor
 from ml.features import deterministic_hash
 from normalizer.confidence_scorer import compute_confidence
+from proxy.ip_check import get_exit_ip
 from proxy.session_manager import SessionManager
 from scrapers.dispatcher import dispatch
 from scrapers.tier2 import playwright_scraper as screenshot_scraper
@@ -141,6 +142,13 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
             dispatch(curl.url, geo, session_mgr, features, extractor=extractor)
         )
 
+        # Best-effort: record the proxy exit IP for this attempt (per-attempt stats).
+        if settings.capture_exit_ip and result.proxy_url:
+            try:
+                result.exit_ip = asyncio.run(get_exit_ip(result.proxy_url))
+            except Exception:
+                logger.debug("Exit IP capture failed for %s", curl.url, exc_info=True)
+
         # WRK-1 fix: build request_log early — it will be saved on success AND failure
         request_log = RequestLog(
             sku_id=uuid.UUID(sku_id),
@@ -157,6 +165,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
             extraction_success=False,
             error_type=_classify_error(result),  # WRK-9: proper classification
             tier_used=result.tier_used,
+            exit_ip=result.exit_ip,
         )
 
         extracted = {}

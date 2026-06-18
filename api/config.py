@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     torch_isp_auth_type: str = "user"         # "user" or "socks"
     torch_isp_refresh_margin_days: int = 3    # extend when within this many days of expiry
 
+    # --- Exit-IP capture (per-crawl proxy stats) ---
+    # After each crawl, do a tiny best-effort request through the SAME proxy to an
+    # IP-echo service and record the exit IP. ~1 KB per crawl. For sticky/ISP the IP
+    # is exact (the session pins it); for rotating it's a representative pool IP.
+    capture_exit_ip: bool = True
+    exit_ip_echo_url: str = "https://api.ipify.org?format=json"
+    exit_ip_timeout: float = 8.0
+
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
     aws_region: str = "ap-southeast-1"
