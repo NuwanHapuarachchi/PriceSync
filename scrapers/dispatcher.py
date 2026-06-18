@@ -10,10 +10,11 @@ from collections.abc import Callable
 
 import tldextract
 
+from api.config import settings
 from proxy.router import get_routing_decision
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
-from scrapers.tier1 import cffi_scraper as t1
+from scrapers.tier1 import cffi_scraper as t1  # kept; only used when scraper_min_tier == 1
 from scrapers.tier2 import playwright_scraper as t2
 from scrapers.tier3 import camoufox_scraper as t3
 
@@ -89,7 +90,10 @@ async def dispatch(
     proxy_type = decision["proxy_type"]
     use_sticky = proxy_type in ("isp_sticky", "residential_sticky_camoufox")
 
-    base_tier = DOMAIN_TIER_HINTS.get(domain, 1)
+    # Tier 1 (curl) is disabled by default (scraper_min_tier=2) because its
+    # partial/blocked HTML produced inaccurate prices. The tier-1 branch below is
+    # kept intact; set SCRAPER_MIN_TIER=1 to wire it back in.
+    base_tier = max(DOMAIN_TIER_HINTS.get(domain, 1), settings.scraper_min_tier)
     if decision["action"] == "switch_isp":
         base_tier = max(base_tier, 2)
 

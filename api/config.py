@@ -84,6 +84,13 @@ class Settings(BaseSettings):
     exit_ip_echo_url: str = "https://api.ipify.org?format=json"
     exit_ip_timeout: float = 8.0
 
+    # --- Scraper tiers ---
+    # Lowest tier to start at: 1=curl_cffi, 2=Playwright, 3=Camoufox. Tier 1's
+    # partial/blocked HTML produced inaccurate extraction (grabbed the wrong price),
+    # so it's disabled by default. Set SCRAPER_MIN_TIER=1 to re-enable it — the
+    # tier-1 code is kept intact, just unwired from the dispatch chain.
+    scraper_min_tier: int = 2
+
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
     aws_region: str = "ap-southeast-1"
