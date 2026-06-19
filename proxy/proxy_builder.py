@@ -124,10 +124,33 @@ def build_sticky_proxy(
     return ProxyConfig(server=_residential_gateway(country), username=user, password=pw), sid
 
 
-def build_isp_proxy(username: str, password: str) -> ProxyConfig:
-    """Build an ISP proxy config."""
+def isp_gateway_configured() -> bool:
+    """True when a real ISP gateway host:port is set.
+
+    Until the ISP gateway is plugged in (TORCH_HOST_ISP / TORCH_PORT_ISP), the
+    sticky path falls back to a residential sticky session instead.
+    """
+    return bool(settings.torch_host_isp) and int(settings.torch_port_isp or 0) > 0
+
+
+def build_isp_proxy(
+    username: str,
+    password: str,
+    country: str | None = None,
+    session_id: str | None = None,
+) -> ProxyConfig:
+    """Build an ISP proxy config against the dedicated ISP gateway.
+
+    Geo/session targeting is applied the same way as residential by default
+    (password-side). The exact ISP targeting format isn't documented publicly —
+    once the real ISP gateway is known, confirm the format and adjust
+    `torch_residential_targeting_placement` if ISP differs.  # TODO(torch)
+    """
+    user, pw = _build_residential_auth(
+        username, password, country=country, session_id=session_id
+    )
     return ProxyConfig(
         server=f"{settings.torch_host_isp}:{settings.torch_port_isp}",
-        username=username,
-        password=password,
+        username=user,
+        password=pw,
     )

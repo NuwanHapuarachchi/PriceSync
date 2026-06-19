@@ -17,7 +17,12 @@ from proxy.credential_manager import (
     KIND_RESIDENTIAL,
     resolve_proxy_credentials,
 )
-from proxy.proxy_builder import build_isp_proxy, build_rotating_proxy
+from proxy.proxy_builder import (
+    build_isp_proxy,
+    build_rotating_proxy,
+    build_sticky_proxy,
+    isp_gateway_configured,
+)
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
@@ -102,8 +107,23 @@ async def scrape(
         username, password = resolve_proxy_credentials(KIND_ISP)
         session = session_mgr.get_or_create(domain, geo or "US", username, password)
         sid = session["session_id"]
-        proxy_config = build_isp_proxy(username, password)
-        proxy_type = "isp_sticky"
+        if isp_gateway_configured():
+            # Real ISP gateway configured → use ISP creds directly (raw), exactly
+            # like the working ISP path. ISP sub-users are geo-fixed, so no extra
+            # password targeting is added.
+            proxy_config = build_isp_proxy(username, password)
+            proxy_type = "isp_sticky"
+        else:
+            # ISP gateway not configured yet → fall back to a residential sticky
+            # session (instead of a broken ":0" host). Labelled honestly so logs/ML
+            # reflect what was actually used.
+            proxy_config, sid = build_sticky_proxy(
+                username,
+                password,
+                country=geo,
+                session_id=sid,
+            )
+            proxy_type = "residential_sticky"
     else:
         username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
         proxy_config = build_rotating_proxy(username, password, country=geo)
@@ -156,6 +176,7 @@ async def scrape(
             screenshot_path=s3_key,
             proxy_type=proxy_type,
             session_id=sid,
+            proxy_url=proxy_config.url if proxy_config else None,
             tier_used=2,
         )
     except Exception as exc:

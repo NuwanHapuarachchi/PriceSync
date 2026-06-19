@@ -63,6 +63,7 @@ async def scrape(url: str, geo: str | None = None, proxy_url: str | None = None)
             response_size_bytes=len(text.encode("utf-8")),
             captcha_detected=captcha,
             proxy_type="residential_rotating",
+            proxy_url=proxy_url,
             tier_used=1,
         )
     except Exception as exc:
