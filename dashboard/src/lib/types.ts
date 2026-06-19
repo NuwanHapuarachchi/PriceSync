@@ -104,6 +104,9 @@ export interface RoutingDecision {
   captcha?: boolean | null;
   exit_ip?: string | null;
   success?: boolean | null;
+  error_type?: string | null;
+  failure_owner?: string | null;
+  failure_reason?: string | null;
 }
 
 export interface HealthStatus {

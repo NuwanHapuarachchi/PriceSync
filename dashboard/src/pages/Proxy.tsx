@@ -103,6 +103,7 @@ export function Proxy() {
                         <th className="px-3 py-3 text-left font-medium">Exit IP</th>
                         <th className="px-3 py-3 text-left font-medium">Tier</th>
                         <th className="px-3 py-3 text-left font-medium">Status</th>
+                        <th className="px-3 py-3 text-left font-medium">Reason</th>
                         <th className="px-3 py-3 text-left font-medium">Action</th>
                         <th className="px-3 py-3 text-left font-medium">Proxy</th>
                         <th className="px-3 py-3 text-right font-medium">Risk</th>
@@ -125,6 +126,20 @@ export function Proxy() {
                               <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ ok</span>
                             ) : (
                               <span className="font-medium text-destructive">✗ fail</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3">
+                            {row.failure_owner ? (
+                              <div className="flex max-w-56 flex-col gap-1">
+                                <Badge variant="outline" className="w-fit text-[10px]">
+                                  {row.failure_owner.replaceAll("_", " ")}
+                                </Badge>
+                                <span className="text-xs text-muted-foreground">
+                                  {row.failure_reason ?? row.error_type ?? "—"}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
                             )}
                           </td>
                           <td className="px-3 py-3">

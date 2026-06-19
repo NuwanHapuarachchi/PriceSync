@@ -54,6 +54,10 @@ def _classify_error(result) -> str | None:
         return "captcha"
     if result.error:
         error_lower = result.error.lower()
+        if "price extraction missing" in error_lower:
+            return "price_missing"
+        if "http/2" in error_lower or "protocol" in error_lower or "err_http2" in error_lower:
+            return "protocol_error"
         if "timeout" in error_lower:
             return "timeout"
         if "not installed" in error_lower:
