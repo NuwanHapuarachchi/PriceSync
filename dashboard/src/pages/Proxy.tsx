@@ -6,6 +6,54 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRiskScores, useRoutingHistory } from "@/hooks/use-api";
+import type { RiskScore, RoutingDecision } from "@/lib/types";
+
+type CombinedRoutingRow = {
+  domain: string;
+  blockRate: number | null;
+  sampleSize: number | null;
+  decision: RoutingDecision | null;
+};
+
+function mergeRiskAndRouting(
+  riskScores: RiskScore[] | undefined,
+  routingHistory: RoutingDecision[] | undefined,
+): CombinedRoutingRow[] {
+  const rows = new Map<string, CombinedRoutingRow>();
+
+  for (const risk of riskScores ?? []) {
+    rows.set(risk.domain, {
+      domain: risk.domain,
+      blockRate: Number(risk.block_rate),
+      sampleSize: Number(risk.sample_size),
+      decision: null,
+    });
+  }
+
+  for (const decision of routingHistory ?? []) {
+    const domain = decision.domain ?? "unknown";
+    const existing = rows.get(domain);
+    if (!existing) {
+      rows.set(domain, {
+        domain,
+        blockRate: null,
+        sampleSize: null,
+        decision,
+      });
+      continue;
+    }
+    if (!existing.decision) {
+      existing.decision = decision;
+    }
+  }
+
+  return Array.from(rows.values()).sort((a, b) => {
+    const aTime = a.decision ? new Date(a.decision.created_at).getTime() : 0;
+    const bTime = b.decision ? new Date(b.decision.created_at).getTime() : 0;
+    if (aTime !== bTime) return bTime - aTime;
+    return (b.blockRate ?? -1) - (a.blockRate ?? -1);
+  });
+}
 
 export function Proxy() {
   const { data: riskScores, isLoading: riskLoading, error: riskError } = useRiskScores();
@@ -17,6 +65,9 @@ export function Proxy() {
     ? riskScores.reduce((sum, row) => sum + Number(row.block_rate), 0) / riskScores.length
     : null;
   const lastDecision = routingHistory?.[0];
+  const combinedRows = mergeRiskAndRouting(riskScores, routingHistory);
+  const isLoading = riskLoading || routingLoading;
+  const loadError = riskError ?? routingError;
 
   return (
     <div>
@@ -40,65 +91,30 @@ export function Proxy() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Risk scores</CardTitle>
-              <CardDescription>Calculated from recent request log outcomes.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              {riskLoading ? (
-                <div className="space-y-2 p-4">
-                  {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
-                </div>
-              ) : riskError ? (
-                <div className="p-6 text-sm text-destructive">Failed to load risk scores: {riskError.message}</div>
-              ) : !riskScores?.length ? (
-                <div className="p-6 text-sm text-muted-foreground">No request log samples yet.</div>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-4 py-3 text-left font-medium">Domain</th>
-                      <th className="px-4 py-3 text-right font-medium">Block rate</th>
-                      <th className="px-4 py-3 text-right font-medium">Samples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {riskScores.map((row) => (
-                      <tr key={row.domain}>
-                        <td className="px-4 py-3 font-mono text-xs">{row.domain}</td>
-                        <td className="px-4 py-3 text-right font-mono">{(Number(row.block_rate) * 100).toFixed(1)}%</td>
-                        <td className="px-4 py-3 text-right font-mono">{Number(row.sample_size).toLocaleString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Routing history</CardTitle>
+              <CardTitle>Domain risk & routing</CardTitle>
               <CardDescription>
                 {lastDecision
                   ? `Latest decision ${formatDistanceToNow(new Date(lastDecision.created_at), { addSuffix: true })}`
-                  : "Recent proxy router decisions."}
+                  : "Recent risk scores and latest proxy router decisions."}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
-              {routingLoading ? (
+              {isLoading ? (
                 <div className="space-y-2 p-4">
                   {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}
                 </div>
-              ) : routingError ? (
-                <div className="p-6 text-sm text-destructive">Failed to load routing history: {routingError.message}</div>
-              ) : !routingHistory?.length ? (
-                <div className="p-6 text-sm text-muted-foreground">No routing decisions logged yet.</div>
+              ) : loadError ? (
+                <div className="p-6 text-sm text-destructive">Failed to load proxy data: {loadError.message}</div>
+              ) : !combinedRows.length ? (
+                <div className="p-6 text-sm text-muted-foreground">No request log samples or routing decisions yet.</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                       <tr>
                         <th className="px-3 py-3 text-left font-medium">Domain</th>
+                        <th className="px-3 py-3 text-right font-medium">Block rate</th>
+                        <th className="px-3 py-3 text-right font-medium">Samples</th>
                         <th className="px-3 py-3 text-left font-medium">Country</th>
                         <th className="px-3 py-3 text-left font-medium">Exit IP</th>
                         <th className="px-3 py-3 text-left font-medium">Tier</th>
@@ -111,31 +127,39 @@ export function Proxy() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {routingHistory.map((row) => (
-                        <tr key={row.id}>
-                          <td className="px-3 py-3 font-mono text-xs">{row.domain ?? "—"}</td>
-                          <td className="px-3 py-3 font-mono text-xs uppercase">{row.country ?? "—"}</td>
-                          <td className="px-3 py-3 font-mono text-xs">{row.exit_ip ?? "—"}</td>
+                      {combinedRows.map((row) => {
+                        const decision = row.decision;
+                        return (
+                        <tr key={row.domain}>
+                          <td className="px-3 py-3 font-mono text-xs">{row.domain}</td>
+                          <td className="px-3 py-3 text-right font-mono">
+                            {row.blockRate != null ? `${(row.blockRate * 100).toFixed(1)}%` : "—"}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono">
+                            {row.sampleSize != null ? row.sampleSize.toLocaleString() : "—"}
+                          </td>
+                          <td className="px-3 py-3 font-mono text-xs uppercase">{decision?.country ?? "—"}</td>
+                          <td className="px-3 py-3 font-mono text-xs">{decision?.exit_ip ?? "—"}</td>
                           <td className="px-3 py-3 font-mono text-xs">
-                            {row.tier_used != null ? `T${row.tier_used}` : "—"}
+                            {decision?.tier_used != null ? `T${decision.tier_used}` : "—"}
                           </td>
                           <td className="px-3 py-3">
-                            {row.success == null ? (
+                            {decision?.success == null ? (
                               <span className="text-muted-foreground">—</span>
-                            ) : row.success ? (
+                            ) : decision.success ? (
                               <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ ok</span>
                             ) : (
                               <span className="font-medium text-destructive">✗ fail</span>
                             )}
                           </td>
                           <td className="px-3 py-3">
-                            {row.failure_owner ? (
+                            {decision?.failure_owner ? (
                               <div className="flex max-w-56 flex-col gap-1">
                                 <Badge variant="outline" className="w-fit text-[10px]">
-                                  {row.failure_owner.replaceAll("_", " ")}
+                                  {decision.failure_owner.replaceAll("_", " ")}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
-                                  {row.failure_reason ?? row.error_type ?? "—"}
+                                  {decision.failure_reason ?? decision.error_type ?? "—"}
                                 </span>
                               </div>
                             ) : (
@@ -143,17 +167,22 @@ export function Proxy() {
                             )}
                           </td>
                           <td className="px-3 py-3">
-                            <Badge variant="outline" className="text-[10px]">{row.action}</Badge>
+                            {decision ? (
+                              <Badge variant="outline" className="text-[10px]">{decision.action}</Badge>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
                           </td>
-                          <td className="px-3 py-3 font-mono text-xs">{row.proxy_type ?? "—"}</td>
+                          <td className="px-3 py-3 font-mono text-xs">{decision?.proxy_type ?? "—"}</td>
                           <td className="px-3 py-3 text-right font-mono">
-                            {row.block_risk != null ? row.block_risk.toFixed(3) : "—"}
+                            {decision?.block_risk != null ? decision.block_risk.toFixed(3) : "—"}
                           </td>
                           <td className="px-3 py-3 text-right text-xs text-muted-foreground whitespace-nowrap">
-                            {formatDistanceToNow(new Date(row.created_at), { addSuffix: true })}
+                            {decision ? formatDistanceToNow(new Date(decision.created_at), { addSuffix: true }) : "—"}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

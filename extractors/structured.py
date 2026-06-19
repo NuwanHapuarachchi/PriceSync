@@ -15,6 +15,8 @@ Pure stdlib (json + re) — no third-party deps — so it is trivially unit-test
 import json
 import re
 
+from normalizer.stock_parser import parse_stock_status
+
 _JSONLD_RE = re.compile(
     r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
     re.DOTALL | re.IGNORECASE,
@@ -49,6 +51,11 @@ _PRICE_STRING_RE = re.compile(
     r'["\\](?:priceString|priceDisplay)["\\]\s*:\s*["\\]([^"\\]+)["\\]',
     re.IGNORECASE,
 )
+_NON_VISIBLE_RE = re.compile(
+    r"<(script|style|noscript|head)\b[^>]*>.*?</\1>",
+    re.DOTALL | re.IGNORECASE,
+)
+_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _to_price(val) -> float | None:
@@ -211,6 +218,13 @@ def _from_embedded_price_string(html: str) -> dict | None:
     return None
 
 
+def _visible_stock_status(html: str) -> str | None:
+    visible = _NON_VISIBLE_RE.sub(" ", html)
+    visible = _TAG_RE.sub(" ", visible)
+    visible = re.sub(r"\s+", " ", visible)
+    return parse_stock_status(visible)
+
+
 def extract(html: str) -> dict:
     """Extract {price, currency, stock_status, shipping_cost} from structured data.
 
@@ -223,4 +237,6 @@ def extract(html: str) -> dict:
     found = _from_jsonld(html) or _from_meta(html) or _from_itemprop_text(html) or _from_embedded_price_string(html)
     if found:
         result.update(found)
+    if result["stock_status"] is None:
+        result["stock_status"] = _visible_stock_status(html)
     return result

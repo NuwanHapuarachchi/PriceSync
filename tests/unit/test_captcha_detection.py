@@ -44,3 +44,11 @@ class TestCaptchaDetection:
 
     def test_amazon_captcha(self):
         assert detect_captcha("<p>Enter the characters you see below</p>") is True
+
+    def test_cloudflare_security_verification(self):
+        assert detect_captcha("<p>Performing security verification</p>") is True
+        assert detect_captcha("<p>Performance & Security by Cloudflare</p>") is True
+
+    def test_press_and_hold_challenges(self):
+        assert detect_captcha("<h1>Robot or human?</h1><p>Activate and hold the button</p>") is True
+        assert detect_captcha("<p>Press & Hold to confirm you are a human</p>") is True

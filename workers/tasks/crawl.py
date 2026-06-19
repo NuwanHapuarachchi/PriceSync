@@ -31,6 +31,7 @@ from ml.features import deterministic_hash
 from normalizer.confidence_scorer import compute_confidence
 from proxy.ip_check import get_exit_ip
 from proxy.session_manager import SessionManager
+from scrapers.captcha_signals import detect_captcha
 from scrapers.dispatcher import dispatch
 from scrapers.tier2 import playwright_scraper as screenshot_scraper
 from workers import celery_app
@@ -123,10 +124,29 @@ def _capture_evidence_screenshot(
                 session_mgr=session_mgr,
             )
         )
-        return evidence.screenshot_path
+        if evidence.success and not evidence.captcha_detected:
+            return evidence.screenshot_path
+        logger.info(
+            "Discarding blocked evidence screenshot for %s (captcha=%s, status=%s, error=%s)",
+            url,
+            evidence.captcha_detected,
+            evidence.http_status,
+            evidence.error,
+        )
+        return None
     except Exception:
         logger.warning("Evidence screenshot capture failed for %s", url, exc_info=True)
         return None
+
+
+def _mark_blocked_html(result) -> None:
+    """Prevent challenge pages with structured data from being saved as prices."""
+    if not result.raw_html:
+        return
+    if detect_captcha(result.raw_html, http_status=result.http_status):
+        result.success = False
+        result.captcha_detected = True
+        result.error = result.error or "captcha detected in response body"
 
 
 def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | None = None) -> dict:
@@ -145,6 +165,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
         result, decision = asyncio.run(
             dispatch(curl.url, geo, session_mgr, features, extractor=extractor)
         )
+        _mark_blocked_html(result)
 
         # Best-effort: record the proxy exit IP for this attempt (per-attempt stats).
         if settings.capture_exit_ip and result.proxy_url:
@@ -173,7 +194,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
         )
 
         extracted = {}
-        if result.raw_html:
+        if result.success and result.raw_html:
             try:
                 extracted = extractor(result.raw_html)
                 price = extracted.get("price")

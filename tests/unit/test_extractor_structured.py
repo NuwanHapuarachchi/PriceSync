@@ -102,6 +102,16 @@ def test_meta_tag_fallback_when_no_jsonld():
     assert out["stock_status"] == "in_stock"
 
 
+def test_visible_out_of_stock_fallback_when_structured_stock_missing():
+    html = (
+        _wrap('{"@type":"Product","offers":{"price":"2345.00","priceCurrency":"USD"}}')
+        + "<body><h2>Sorry, this item is out of stock</h2></body>"
+    )
+    out = extract(html)
+    assert out["price"] == 2345.0
+    assert out["stock_status"] == "out_of_stock"
+
+
 def test_no_structured_price_returns_none():
     # A page with dollar amounts in text but no JSON-LD/meta must NOT guess a price.
     html = "<html><body><div>As low as $44.00/mo financing</div><div>$1,234</div></body></html>"
