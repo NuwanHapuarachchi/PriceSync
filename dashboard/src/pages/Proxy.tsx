@@ -130,57 +130,57 @@ export function Proxy() {
                       {combinedRows.map((row) => {
                         const decision = row.decision;
                         return (
-                        <tr key={row.domain}>
-                          <td className="px-3 py-3 font-mono text-xs">{row.domain}</td>
-                          <td className="px-3 py-3 text-right font-mono">
-                            {row.blockRate != null ? `${(row.blockRate * 100).toFixed(1)}%` : "—"}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono">
-                            {row.sampleSize != null ? row.sampleSize.toLocaleString() : "—"}
-                          </td>
-                          <td className="px-3 py-3 font-mono text-xs uppercase">{decision?.country ?? "—"}</td>
-                          <td className="px-3 py-3 font-mono text-xs">{decision?.exit_ip ?? "—"}</td>
-                          <td className="px-3 py-3 font-mono text-xs">
-                            {decision?.tier_used != null ? `T${decision.tier_used}` : "—"}
-                          </td>
-                          <td className="px-3 py-3">
-                            {decision?.success == null ? (
-                              <span className="text-muted-foreground">—</span>
-                            ) : decision.success ? (
-                              <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ ok</span>
-                            ) : (
-                              <span className="font-medium text-destructive">✗ fail</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3">
-                            {decision?.failure_owner ? (
-                              <div className="flex max-w-56 flex-col gap-1">
-                                <Badge variant="outline" className="w-fit text-[10px]">
-                                  {decision.failure_owner.replaceAll("_", " ")}
-                                </Badge>
-                                <span className="text-xs text-muted-foreground">
-                                  {decision.failure_reason ?? decision.error_type ?? "—"}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3">
-                            {decision ? (
-                              <Badge variant="outline" className="text-[10px]">{decision.action}</Badge>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3 font-mono text-xs">{decision?.proxy_type ?? "—"}</td>
-                          <td className="px-3 py-3 text-right font-mono">
-                            {decision?.block_risk != null ? decision.block_risk.toFixed(3) : "—"}
-                          </td>
-                          <td className="px-3 py-3 text-right text-xs text-muted-foreground whitespace-nowrap">
-                            {decision ? formatDistanceToNow(new Date(decision.created_at), { addSuffix: true }) : "—"}
-                          </td>
-                        </tr>
+                          <tr key={row.domain}>
+                            <td className="px-3 py-3 font-mono text-xs">{row.domain}</td>
+                            <td className="px-3 py-3 text-right font-mono">
+                              {row.blockRate != null ? `${(row.blockRate * 100).toFixed(1)}%` : "—"}
+                            </td>
+                            <td className="px-3 py-3 text-right font-mono">
+                              {row.sampleSize != null ? row.sampleSize.toLocaleString() : "—"}
+                            </td>
+                            <td className="px-3 py-3 font-mono text-xs uppercase">{decision?.country ?? "—"}</td>
+                            <td className="px-3 py-3 font-mono text-xs">{decision?.exit_ip ?? "—"}</td>
+                            <td className="px-3 py-3 font-mono text-xs">
+                              {decision?.tier_used != null ? `T${decision.tier_used}` : "—"}
+                            </td>
+                            <td className="px-3 py-3">
+                              {decision?.success == null ? (
+                                <span className="text-muted-foreground">—</span>
+                              ) : decision.success ? (
+                                <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ ok</span>
+                              ) : (
+                                <span className="font-medium text-destructive">✗ fail</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3">
+                              {decision?.failure_owner ? (
+                                <div className="flex max-w-56 flex-col gap-1">
+                                  <Badge variant="outline" className="w-fit text-[10px]">
+                                    {decision.failure_owner.replaceAll("_", " ")}
+                                  </Badge>
+                                  <span className="text-xs text-muted-foreground">
+                                    {decision.failure_reason ?? decision.error_type ?? "—"}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3">
+                              {decision ? (
+                                <Badge variant="outline" className="text-[10px]">{decision.action}</Badge>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 font-mono text-xs">{decision?.proxy_type ?? "—"}</td>
+                            <td className="px-3 py-3 text-right font-mono">
+                              {decision?.block_risk != null ? decision.block_risk.toFixed(3) : "—"}
+                            </td>
+                            <td className="px-3 py-3 text-right text-xs text-muted-foreground whitespace-nowrap">
+                              {decision ? formatDistanceToNow(new Date(decision.created_at), { addSuffix: true }) : "—"}
+                            </td>
+                          </tr>
                         );
                       })}
                     </tbody>
