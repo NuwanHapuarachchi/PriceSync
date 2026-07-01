@@ -26,3 +26,23 @@ class TestMouserDataPrice:
         html = '<div data-price="9.99">mouser.com</div><p>In Stock</p>'
         result = extract(html)
         assert result["stock_status"] == "in_stock"
+
+
+class TestMouserPriceBreaks:
+    def test_price_break_table_picks_unit_price_not_bulk(self):
+        # Bulk-quantity row rendered FIRST in the markup — a naive "first price
+        # found in text" extractor would wrongly report the $0.057 bulk price
+        # as if it were the unit price.
+        html = (
+            "<div>mouser.com</div>"
+            "<table>"
+            "<tr><th>Qty</th><th>Price</th></tr>"
+            "<tr><td>100+</td><td>$0.057</td></tr>"
+            "<tr><td>10+</td><td>$0.082</td></tr>"
+            "<tr><td>1+</td><td>$0.10</td></tr>"
+            "</table>"
+        )
+        result = extract(html)
+        assert result["price"] == 0.10
+        assert result["quantity"] == 1.0
+        assert result["price_breaks"][0] == {"quantity": 1.0, "price": 0.10, "currency": "USD"}

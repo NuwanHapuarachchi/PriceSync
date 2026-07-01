@@ -89,6 +89,10 @@ async def dispatch(
 
     proxy_type = decision["proxy_type"]
     use_sticky = proxy_type in ("isp_sticky", "residential_sticky_camoufox")
+    # Domains the router has flagged as elevated risk get a homepage warm-up
+    # before the product page (session/navigation history), instead of only
+    # relying on IP/fingerprint rotation to dodge blocks.
+    warm_up = decision["action"] in ("switch_isp", "slow_down")
 
     # Tier 1 (curl) is disabled by default (scraper_min_tier=2) because its
     # partial/blocked HTML produced inaccurate prices. The tier-1 branch below is
@@ -103,10 +107,12 @@ async def dispatch(
             result = await t1.scrape(url, geo=geo)
         elif tier == 2:
             result = await t2.scrape(
-                url, domain, geo=geo, use_sticky=use_sticky, session_mgr=session_mgr
+                url, domain, geo=geo, use_sticky=use_sticky, session_mgr=session_mgr, warm_up=warm_up
             )
         else:
-            result = await t3.scrape(url, domain, geo=geo, session_mgr=session_mgr)
+            result = await t3.scrape(
+                url, domain, geo=geo, session_mgr=session_mgr, warm_up=warm_up
+            )
 
         if result.success and _missing_required_price(result, extractor):
             result.success = False

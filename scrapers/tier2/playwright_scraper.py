@@ -26,6 +26,7 @@ from proxy.proxy_builder import (
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
+from scrapers.stealth import STEALTH_INIT_SCRIPT, pick_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ async def scrape(
     geo: str | None = None,
     use_sticky: bool = False,
     session_mgr: SessionManager | None = None,
+    warm_up: bool = False,
 ) -> ScrapeResult:
     try:
         from playwright.async_api import async_playwright
@@ -134,20 +136,36 @@ async def scrape(
     if proxy_config and username:
         launch_kwargs["proxy"] = proxy_config.playwright_dict
 
+    user_agent, viewport = pick_fingerprint()
     start = time.time()
     try:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(**launch_kwargs)
             context = await browser.new_context(
-                viewport={"width": 1280, "height": 800},
-                user_agent=(
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/124.0.0.0 Safari/537.36"
-                ),
+                viewport=viewport,
+                user_agent=user_agent,
                 locale="en-US",
             )
+            # Patch the common headless-automation tells (navigator.webdriver,
+            # plugins, window.chrome, ...) before any page script runs.
+            await context.add_init_script(STEALTH_INIT_SCRIPT)
             page = await context.new_page()
+
+            if warm_up:
+                # High-risk domains: land on the homepage first so the session
+                # has some navigation history before the product page, rather
+                # than a single cold request straight to the target URL — bot
+                # defenses that score navigation/session behavior (not just a
+                # single request's fingerprint) are more likely to let this
+                # through.
+                try:
+                    await page.goto(
+                        f"https://{domain}/", wait_until="domcontentloaded", timeout=15_000
+                    )
+                    await page.wait_for_timeout(800 + random.randint(0, 800))
+                except Exception:
+                    logger.debug("Warm-up navigation failed for %s — continuing", domain, exc_info=True)
+
             response = await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
             await page.wait_for_timeout(1500 + random.randint(0, 1000))
 

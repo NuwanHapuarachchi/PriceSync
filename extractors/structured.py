@@ -15,6 +15,7 @@ Pure stdlib (json + re) — no third-party deps — so it is trivially unit-test
 import json
 import re
 
+from normalizer.price_breaks import pick_unit_offer
 from normalizer.stock_parser import parse_stock_status
 
 _JSONLD_RE = re.compile(
@@ -156,16 +157,40 @@ def _from_jsonld(html: str) -> dict | None:
             payload = json.loads(raw)
         except (ValueError, TypeError):
             continue
+
+        offers_with_price = []
         for offer in _iter_offers(payload):
             price, currency = _price_from_offer(offer)
             if price is not None:
-                return {
-                    "price": price,
-                    "currency": (currency or "USD").upper(),
-                    "stock_status": _availability_to_stock(
-                        _get_ci(offer, "availability", "availabilityStatus")
-                    ),
-                }
+                offers_with_price.append((offer, price, currency))
+
+        if not offers_with_price:
+            continue
+
+        # Multiple offers with per-offer eligibleQuantity are price breaks
+        # (e.g. 1 -> $0.10, 100 -> $0.05) — pick the qty=1/lowest-quantity
+        # offer as the canonical, comparable price rather than the cheapest
+        # bulk-quantity offer. Falls back to the first valid offer (existing
+        # behavior) when no quantity info is present at all.
+        picked = pick_unit_offer(offers_with_price, _get_ci)
+        if picked is not None:
+            canonical_idx, breaks = picked
+            offer, price, currency = offers_with_price[canonical_idx]
+        else:
+            offer, price, currency = offers_with_price[0]
+            breaks = None
+
+        result = {
+            "price": price,
+            "currency": (currency or "USD").upper(),
+            "stock_status": _availability_to_stock(
+                _get_ci(offer, "availability", "availabilityStatus")
+            ),
+        }
+        if breaks:
+            result["quantity"] = breaks[0]["quantity"]
+            result["price_breaks"] = breaks
+        return result
     return None
 
 
@@ -226,17 +251,30 @@ def _visible_stock_status(html: str) -> str | None:
 
 
 def extract(html: str) -> dict:
-    """Extract {price, currency, stock_status, shipping_cost} from structured data.
+    """Extract {price, currency, stock_status, shipping_cost, quantity, price_breaks}
+    from structured data.
 
     Tries JSON-LD first, then meta tags. shipping_cost is left None (structured
-    data rarely carries a reliable per-item shipping figure).
+    data rarely carries a reliable per-item shipping figure). `quantity` is the
+    quantity the returned `price` corresponds to (defaults to 1 when no explicit
+    price-break data is found); `price_breaks` holds the full quantity/price
+    table when the source page publishes one (e.g. distributor pricing).
     """
-    result = {"price": None, "currency": None, "stock_status": None, "shipping_cost": None}
+    result = {
+        "price": None,
+        "currency": None,
+        "stock_status": None,
+        "shipping_cost": None,
+        "quantity": None,
+        "price_breaks": None,
+    }
     if not html:
         return result
     found = _from_jsonld(html) or _from_meta(html) or _from_itemprop_text(html) or _from_embedded_price_string(html)
     if found:
         result.update(found)
+        if result["price"] is not None and result["quantity"] is None:
+            result["quantity"] = 1.0
     if result["stock_status"] is None:
         result["stock_status"] = _visible_stock_status(html)
     return result

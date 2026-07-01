@@ -6,6 +6,7 @@ Uses shared captcha signals (SCR-6).
 """
 
 import logging
+import random
 import time
 
 from api.config import settings
@@ -23,6 +24,7 @@ async def scrape(
     domain: str,
     geo: str | None = None,
     session_mgr: SessionManager | None = None,
+    warm_up: bool = False,
 ) -> ScrapeResult:
     try:
         from camoufox.async_api import AsyncCamoufox
@@ -61,6 +63,16 @@ async def scrape(
     try:
         async with AsyncCamoufox(**launch_kwargs) as browser:
             page = await browser.new_page()
+
+            if warm_up:
+                try:
+                    await page.goto(
+                        f"https://{domain}/", wait_until="domcontentloaded", timeout=20_000
+                    )
+                    await page.wait_for_timeout(800 + random.randint(0, 800))
+                except Exception:
+                    logger.debug("Warm-up navigation failed for %s — continuing", domain, exc_info=True)
+
             response = await page.goto(url, wait_until="networkidle", timeout=60_000)
             await page.wait_for_timeout(2000)
 

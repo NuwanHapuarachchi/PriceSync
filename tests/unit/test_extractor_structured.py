@@ -128,4 +128,43 @@ def test_malformed_jsonld_does_not_crash():
 
 def test_empty_html():
     out = extract("")
-    assert out == {"price": None, "currency": None, "stock_status": None, "shipping_cost": None}
+    assert out == {
+        "price": None,
+        "currency": None,
+        "stock_status": None,
+        "shipping_cost": None,
+        "quantity": None,
+        "price_breaks": None,
+    }
+
+
+def test_single_offer_defaults_to_quantity_one():
+    html = _wrap('{"@type":"Product","offers":{"price":"44.00","priceCurrency":"USD"}}')
+    out = extract(html)
+    assert out["price"] == 44.0
+    assert out["quantity"] == 1.0
+    assert out["price_breaks"] is None
+
+
+def test_quantity_price_breaks_pick_unit_price_not_bulk_price():
+    # Price-break offers (1 -> $0.10, 10 -> $0.082, 100 -> $0.057), as published
+    # by electronics distributors. The canonical price must be the qty=1 price,
+    # not the cheapest bulk-quantity offer.
+    html = _wrap(
+        '{"@type":"Product","offers":['
+        '{"@type":"Offer","price":"0.057","priceCurrency":"USD",'
+        '"eligibleQuantity":{"@type":"QuantitativeValue","value":"100"}},'
+        '{"@type":"Offer","price":"0.10","priceCurrency":"USD",'
+        '"eligibleQuantity":{"@type":"QuantitativeValue","value":"1"}},'
+        '{"@type":"Offer","price":"0.082","priceCurrency":"USD",'
+        '"eligibleQuantity":{"@type":"QuantitativeValue","value":"10"}}'
+        ']}'
+    )
+    out = extract(html)
+    assert out["price"] == 0.10
+    assert out["quantity"] == 1.0
+    assert out["price_breaks"] == [
+        {"quantity": 1.0, "price": 0.10, "currency": "USD"},
+        {"quantity": 10.0, "price": 0.082, "currency": "USD"},
+        {"quantity": 100.0, "price": 0.057, "currency": "USD"},
+    ]

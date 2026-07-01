@@ -4,9 +4,13 @@ from decimal import Decimal, InvalidOperation
 # SS-4 / SCR-5 fix: currency symbol is now MANDATORY to prevent fabricating
 # prices from viewport widths, version numbers, and other bare numbers in HTML.
 # Matches: $1,299.99  USD 19.99  US$ 399.00  €49.99  £29.99  ¥1500  S$89.99
+# Decimal part allows 2-4 digits (not just 2): electronics/distributor unit
+# prices are routinely sub-cent (e.g. $0.0057, $0.082) — a fixed 2-digit decimal
+# truncated these to the wrong value (e.g. $0.082 -> $0.08) instead of failing
+# to match, silently corrupting the extracted price.
 PRICE_PATTERN = re.compile(
     r"(?P<currency>\$|USD\s*|US\s*\$|A\$|AUD\s*|CA\$|CAD\s*|€|EUR\s*|£|GBP\s*|¥|JPY\s*|S\$|SGD\s*)"
-    r"\s*(?P<price>[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}|[0-9]+\.[0-9]{2}|[0-9]{1,3}(?:,[0-9]{3})+)",
+    r"\s*(?P<price>[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2,4}|[0-9]+\.[0-9]{2,4}|[0-9]{1,3}(?:,[0-9]{3})+)",
     re.IGNORECASE,
 )
 EU_PREFIX_PATTERN = re.compile(
