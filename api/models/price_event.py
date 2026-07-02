@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import DateTime, ForeignKey, Numeric, SmallInteger, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from api.database import Base
@@ -20,6 +20,13 @@ class PriceEvent(Base):
     domain: Mapped[str] = mapped_column(Text, nullable=False)
     url: Mapped[str] = mapped_column(Text, nullable=False)
     price: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    # Quantity the `price` corresponds to (default 1 = unit price). Lets prices
+    # scraped at different quantity breaks (e.g. distributor bulk pricing) be
+    # compared on a like-for-like basis instead of mixing unit and bulk prices.
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    # Full quantity/price break table when the source page publishes one,
+    # e.g. [{"quantity": 1, "price": 0.10}, {"quantity": 100, "price": 0.05}].
+    price_breaks: Mapped[list | None] = mapped_column(JSONB)
     currency: Mapped[str | None] = mapped_column(Text)
     price_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     stock_status: Mapped[str | None] = mapped_column(Text)

@@ -6,6 +6,7 @@ Fixes SCR-18: removes manual Accept-Encoding that perturbs fingerprint headers.
 """
 
 import logging
+import random
 import time
 
 from curl_cffi.requests import AsyncSession
@@ -18,10 +19,15 @@ from scrapers.captcha_signals import detect_captcha
 
 logger = logging.getLogger(__name__)
 
-IMPERSONATE = "chrome124"
+# Rotate the impersonated browser/TLS fingerprint instead of using one static
+# profile for every request. A single fixed impersonate string is itself a
+# recognizable signature once a site correlates it across many requests from
+# the same rotating-IP pool.
+IMPERSONATE_POOL = ("chrome120", "chrome123", "chrome124", "chrome131", "edge101")
 
 
 async def scrape(url: str, geo: str | None = None, proxy_url: str | None = None) -> ScrapeResult:
+    impersonate = random.choice(IMPERSONATE_POOL)
     username, password = resolve_proxy_credentials(KIND_RESIDENTIAL)
     if not proxy_url and username and password:
         proxy_config = build_rotating_proxy(username, password, country=geo)
@@ -38,7 +44,7 @@ async def scrape(url: str, geo: str | None = None, proxy_url: str | None = None)
 
     start = time.time()
     try:
-        async with AsyncSession(impersonate=IMPERSONATE) as session:
+        async with AsyncSession(impersonate=impersonate) as session:
             kwargs: dict = {
                 "timeout": 20,
                 "headers": {

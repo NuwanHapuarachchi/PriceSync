@@ -75,6 +75,27 @@ def _classify_error(result) -> str | None:
     return None
 
 
+def _recent_price_median(db: Session, sku_id: uuid.UUID, domain: str, limit: int = 5) -> float | None:
+    """Recent qty=1 price median for this SKU/domain, used to sanity-check a new
+    extraction (e.g. catches a bulk/quantity-break price picked up as the unit
+    price — it will be wildly below the domain's own recent history)."""
+    rows = db.execute(
+        select(PriceEvent.price)
+        .where(
+            PriceEvent.sku_id == sku_id,
+            PriceEvent.domain == domain,
+            PriceEvent.price.is_not(None),
+        )
+        .order_by(PriceEvent.scraped_at.desc())
+        .limit(limit)
+    ).scalars().all()
+    values = sorted(float(v) for v in rows if v is not None)
+    if not values:
+        return None
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
 def _build_features(domain: str, geo: str, db: Session) -> dict:
     row = db.execute(
         text(
@@ -199,10 +220,15 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
                 extracted = extractor(result.raw_html)
                 price = extracted.get("price")
                 stock = extracted.get("stock_status")
-                result.confidence = compute_confidence(result, price, stock)
+                history_median = (
+                    _recent_price_median(db, uuid.UUID(sku_id), domain) if price is not None else None
+                )
+                result.confidence = compute_confidence(result, price, stock, history_median=history_median)
                 if price is not None:
                     result.success = True
                     result.price = price
+                    result.quantity = extracted.get("quantity") or 1
+                    result.price_breaks = extracted.get("price_breaks")
                     result.currency = extracted.get("currency")
                     result.stock_status = stock
                     result.shipping_cost = extracted.get("shipping_cost")
@@ -244,6 +270,8 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
                 domain=domain,
                 url=curl.url,
                 price=Decimal(str(result.price)),
+                quantity=Decimal(str(result.quantity or 1)),
+                price_breaks=result.price_breaks,
                 currency=result.currency,
                 price_usd=price_usd,
                 stock_status=result.stock_status,

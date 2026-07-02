@@ -121,6 +121,45 @@ class TestBoundaryConditions:
         score_large = compute_confidence(result_large, price=99.99, stock="in_stock")
         assert score < score_large
 
+class TestHistoryDeviation:
+    def test_bulk_price_far_below_history_penalized(self):
+        # Extracted 0.01 but this SKU/domain has consistently priced ~1.00 —
+        # likely a bulk-quantity price picked up instead of the unit price.
+        result = ScrapeResult(
+            url="https://example.com",
+            success=True,
+            http_status=200,
+            tier_used=2,
+            response_size_bytes=20000,
+        )
+        score = compute_confidence(result, price=0.01, stock="in_stock", history_median=1.00)
+        baseline = compute_confidence(result, price=0.01, stock="in_stock", history_median=None)
+        assert score < baseline
+
+    def test_price_within_history_range_not_penalized(self):
+        result = ScrapeResult(
+            url="https://example.com",
+            success=True,
+            http_status=200,
+            tier_used=2,
+            response_size_bytes=20000,
+        )
+        score = compute_confidence(result, price=1.05, stock="in_stock", history_median=1.00)
+        baseline = compute_confidence(result, price=1.05, stock="in_stock", history_median=None)
+        assert score == baseline
+
+    def test_no_history_no_penalty(self):
+        result = ScrapeResult(
+            url="https://example.com",
+            success=True,
+            http_status=200,
+            tier_used=2,
+            response_size_bytes=20000,
+        )
+        score = compute_confidence(result, price=99.99, stock="in_stock", history_median=None)
+        assert score >= 0.9
+
+
     def test_slow_load_penalty(self):
         result = ScrapeResult(
             url="https://example.com",

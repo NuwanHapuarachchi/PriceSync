@@ -18,6 +18,8 @@ class PriceEventRead(BaseModel):
     domain: str
     url: str
     price: float | None
+    quantity: float | None
+    price_breaks: list[dict] | None
     currency: str | None
     price_usd: float | None
     stock_status: str | None

@@ -34,6 +34,18 @@ class TestParseUSD:
         assert price == 3299.00
         assert currency == "AUD"
 
+    def test_sub_cent_electronics_price_not_truncated(self):
+        # Electronics distributor unit prices are routinely sub-cent (e.g. a
+        # resistor at $0.082 each). A fixed 2-decimal pattern used to truncate
+        # this to $0.08 instead of the real $0.082.
+        price, currency = parse_price_from_text("$0.082")
+        assert price == 0.082
+        assert currency == "USD"
+
+    def test_four_decimal_price(self):
+        price, _ = parse_price_from_text("$0.0057")
+        assert price == 0.0057
+
 
 class TestParseEuropeanSuffix:
     def test_euro_prefix_with_dot_thousands_and_comma_decimal(self):

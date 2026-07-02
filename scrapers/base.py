@@ -7,6 +7,8 @@ class ScrapeResult:
     url: str
     success: bool
     price: float | None = None
+    quantity: float | None = None
+    price_breaks: list[dict] | None = None
     currency: str | None = None
     stock_status: str | None = None
     shipping_cost: float | None = None
