@@ -26,7 +26,30 @@ class TestNeweggPriceCurrent:
         """
         result = extract(html)
         # Should match via the strong>$</strong> pattern
-        assert result["price"] is not None
+        assert result["price"] == 1599.99
+
+    def test_price_current_new_markup(self):
+        # Real Newegg markup as of 2026: $ sits BEFORE <strong>, digits inside.
+        # Captured live from an LG 27GL850-B product page.
+        html = (
+            '<li class="price-current"><span class="price-current-label"></span>'
+            '$<strong>145</strong><sup>.99</sup>&nbsp;</li>'
+            '<button>Add to Cart</button>'
+        )
+        result = extract(html)
+        assert result["price"] == 145.99
+        assert result["currency"] == "USD"
+
+    def test_price_current_beats_accessory_final_price(self):
+        # Recommendation modules embed a cheaper finalPrice that appears first in
+        # the HTML; the dedicated price-current element must win over it.
+        html = (
+            '<script>"finalPrice": 26.89</script>'
+            '<li class="price-current"><span class="price-current-label"></span>'
+            '$<strong>145</strong><sup>.99</sup></li>'
+        )
+        result = extract(html)
+        assert result["price"] == 145.99
 
 
 class TestNeweggJsonLd:

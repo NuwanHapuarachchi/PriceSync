@@ -12,17 +12,27 @@ import re
 
 from extractors.generic import extract as generic_extract
 
-PRICE_SELECTORS = [
-    re.compile(r'"finalPrice"\s*:\s*([0-9.]+)'),
-    # Updated regex for Newegg's actual markup: <strong>$</strong>599<sup>.99</sup>
-    re.compile(
-        r'class="price-current"[^>]*>.*?'
-        r'(?:<strong>\$</strong>)?'
-        r'\$?\s*([0-9,]+)'
-        r'(?:<sup>)?\.([0-9]{2})',
-        re.DOTALL,
-    ),
-]
+# Main product price rendered in the ".price-current" element. Newegg has shipped
+# two different inner markups over time and we must match both:
+#   old: <strong>$</strong>1,599<sup>.99</sup>   (dollar sign inside <strong>)
+#   new: $<strong>145</strong><sup>.99</sup>     (dollar sign before <strong>, digits inside)
+# The dedicated element is preferred over the raw "finalPrice" app-state value
+# because product pages embed recommendation/accessory modules whose finalPrice
+# appears first in the HTML, so a bare "finalPrice" search grabs the wrong item.
+PRICE_CURRENT_RE = re.compile(
+    r'class="price-current[^"]*"[^>]*>'
+    r'(?:\s*<span[^>]*>\s*</span>)?'          # optional empty price-current-label span
+    r'(?:\s*<strong>\s*\$\s*</strong>)?'      # old markup: <strong>$</strong>
+    r'\s*\$?\s*'                              # new markup: bare $ before the number
+    r'(?:<strong>)?\s*([0-9,]+)\s*(?:</strong>)?'  # integer part (optionally in <strong>)
+    r'\s*<sup>\s*\.?\s*([0-9]{2})',           # cents in <sup>
+    re.DOTALL,
+)
+
+# Last-resort app-state value. Imprecise on pages with recommendation modules
+# (matches the first finalPrice, which may be an accessory), so it only runs
+# after the dedicated price element and JSON-LD offers have been tried.
+FINAL_PRICE_RE = re.compile(r'"finalPrice"\s*:\s*([0-9.]+)')
 
 
 def _extract_from_json_ld(html: str, data: dict) -> dict | None:
@@ -76,28 +86,32 @@ def _extract_from_json_ld(html: str, data: dict) -> dict | None:
 
 
 def extract(html: str) -> dict:
-    # Try direct regex patterns first
-    for pattern in PRICE_SELECTORS:
-        match = pattern.search(html)
-        if match:
-            try:
-                groups = match.groups()
-                if len(groups) == 2:
-                    # dollars + cents from separate groups
-                    price = float(f"{groups[0].replace(',', '')}.{groups[1]}")
-                else:
-                    price = float(groups[0].replace(",", ""))
-                data = generic_extract(html)
-                data["price"] = price
-                data["currency"] = "USD"
-                return data
-            except (ValueError, IndexError):
-                continue
+    # 1. Dedicated ".price-current" element — the canonical main-product price.
+    match = PRICE_CURRENT_RE.search(html)
+    if match:
+        try:
+            price = float(f"{match.group(1).replace(',', '')}.{match.group(2)}")
+            data = generic_extract(html)
+            data["price"] = price
+            data["currency"] = "USD"
+            return data
+        except (ValueError, IndexError):
+            pass
 
-    # Try JSON-LD extraction
+    # 2. JSON-LD structured offers.
     data = generic_extract(html)
     result = _extract_from_json_ld(html, data)
     if result:
         return result
+
+    # 3. Last-resort "finalPrice" app-state value (see FINAL_PRICE_RE note).
+    match = FINAL_PRICE_RE.search(html)
+    if match:
+        try:
+            data["price"] = float(match.group(1))
+            data["currency"] = "USD"
+            return data
+        except ValueError:
+            pass
 
     return data
