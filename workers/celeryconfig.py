@@ -26,6 +26,17 @@ result_expires = 3600  # 1 hour expiry for any results that are stored
 # WRK-8: acknowledge tasks after completion, not before — prevents task loss on OOM-kill
 task_acks_late = True
 
+# WRK-10: bound every task's wall-clock time. Without this a hung browser call
+# (e.g. bestbuy's JS-redirect loop stalling past the per-goto timeout) wedges its
+# worker slot forever — at --concurrency=2 a single hang halves throughput and a
+# second freezes the worker. A full dispatch escalates through T2 residential ->
+# T2 ISP -> T3 camoufox with warm-ups (~2-3 min worst case), so the soft limit is
+# set generously above that. The soft limit raises SoftTimeLimitExceeded (caught,
+# logged, retried cleanly); the hard limit force-kills the worker child as a
+# backstop if the soft signal can't be delivered (e.g. blocked in a C call).
+task_soft_time_limit = 300  # 5 min — clean, catchable timeout
+task_time_limit = 360       # 6 min — hard kill backstop
+
 beat_schedule = {
     "nightly-ml-retrain": {
         "task": "workers.tasks.ml_retrain.retrain_proxy_model",

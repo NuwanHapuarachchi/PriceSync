@@ -357,16 +357,32 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
 def crawl_sku_competitor(
     self, sku_id: str, competitor_url_id: str, geo: str = "US", job_id: str | None = None
 ) -> dict:
-    try:
-        return _process_crawl(sku_id, competitor_url_id, geo, job_id)
-    except Exception as exc:
-        # OPS-1: update job progress even on failure
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    def _bump_progress() -> None:
         if job_id:
             try:
                 from api.routers.jobs import update_job_progress
                 update_job_progress(job_id)
             except Exception:
                 pass
+
+    try:
+        return _process_crawl(sku_id, competitor_url_id, geo, job_id)
+    except SoftTimeLimitExceeded:
+        # WRK-10: a hung scrape hit the soft time limit. Don't retry — a task that
+        # hangs once (e.g. bestbuy's redirect loop) will hang again, and retrying
+        # 3x would re-wedge a worker slot for another ~15 min. Fail cleanly and
+        # let the job finish.
+        logger.warning(
+            "crawl_sku_competitor timed out (soft limit) for competitor_url=%s — not retrying",
+            competitor_url_id,
+        )
+        _bump_progress()
+        return {"status": "error", "detail": "soft_time_limit_exceeded"}
+    except Exception as exc:
+        # OPS-1: update job progress even on failure
+        _bump_progress()
         raise self.retry(exc=exc)
 
 
