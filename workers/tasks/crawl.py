@@ -24,11 +24,12 @@ from api.models.competitor_url import CompetitorUrl
 from api.models.ml_routing_decision import MlRoutingDecision
 from api.models.price_event import PriceEvent
 from api.models.request_log import RequestLog
+from api.models.sku import Sku
 from api.services.alert_engine import evaluate_alerts
 from api.services.price_normalizer import compute_total_landed, normalize_price
 from extractors.registry import get_extractor
 from ml.features import deterministic_hash
-from normalizer.confidence_scorer import compute_confidence
+from normalizer.confidence_scorer import compute_confidence, price_is_implausible
 from proxy.ip_check import get_exit_ip
 from proxy.session_manager import SessionManager
 from scrapers.captcha_signals import detect_captcha
@@ -225,15 +226,32 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
                 )
                 result.confidence = compute_confidence(result, price, stock, history_median=history_median)
                 if price is not None:
-                    result.success = True
-                    result.price = price
-                    result.quantity = extracted.get("quantity") or 1
-                    result.price_breaks = extracted.get("price_breaks")
-                    result.currency = extracted.get("currency")
-                    result.stock_status = stock
-                    result.shipping_cost = extracted.get("shipping_cost")
-                    request_log.extraction_success = True
-                    request_log.error_type = None  # Clear error on success
+                    # Hard sanity guard: reject grossly-wrong extractions outright
+                    # (e.g. a $3.98 accessory scraped for a $150 product) rather
+                    # than saving them at reduced confidence. Anchor on the SKU's
+                    # own our_price when known, else its recent price median.
+                    sku = db.get(Sku, uuid.UUID(sku_id))
+                    anchor = (
+                        float(sku.our_price)
+                        if sku and sku.our_price is not None
+                        else history_median
+                    )
+                    if price_is_implausible(price, anchor):
+                        logger.warning(
+                            "Rejecting implausible price %s for %s (%s) — anchor=%s",
+                            price, domain, curl.url, anchor,
+                        )
+                        request_log.error_type = "implausible_price"
+                    else:
+                        result.success = True
+                        result.price = price
+                        result.quantity = extracted.get("quantity") or 1
+                        result.price_breaks = extracted.get("price_breaks")
+                        result.currency = extracted.get("currency")
+                        result.stock_status = stock
+                        result.shipping_cost = extracted.get("shipping_cost")
+                        request_log.extraction_success = True
+                        request_log.error_type = None  # Clear error on success
             except Exception as exc:
                 # WRK-1: extraction error still gets logged
                 logger.exception("Extraction failed for %s: %s", curl.url, exc)

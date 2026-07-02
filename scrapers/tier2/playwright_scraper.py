@@ -27,6 +27,7 @@ from proxy.proxy_lock import acquire_isp_lock, release_isp_lock
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
+from scrapers.navigation import navigate_and_capture
 from scrapers.stealth import STEALTH_INIT_SCRIPT, pick_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -181,8 +182,12 @@ async def scrape(
                 except Exception:
                     logger.debug("Warm-up navigation failed for %s — continuing", domain, exc_info=True)
 
-            response = await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
-            await page.wait_for_timeout(1500 + random.randint(0, 1000))
+            # Tolerate goto timeouts and wait for the price element to render
+            # (bestbuy stalls after the first response; Target/Amazon hydrate
+            # the price after navigation). See scrapers/navigation.py.
+            response, _timed_out = await navigate_and_capture(
+                page, url, domain, goto_timeout=45_000
+            )
 
             load_ms = int((time.time() - start) * 1000)
             html = await page.content()

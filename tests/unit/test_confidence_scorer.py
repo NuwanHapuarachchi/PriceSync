@@ -1,7 +1,29 @@
 """Tests for normalizer.confidence_scorer — scrape result confidence scoring."""
 
 from scrapers.base import ScrapeResult
-from normalizer.confidence_scorer import compute_confidence
+from normalizer.confidence_scorer import compute_confidence, price_is_implausible
+
+
+class TestPriceIsImplausible:
+    def test_accessory_price_rejected_vs_our_price(self):
+        # $3.98 scraped for a $150 product (the real Newegg accessory bug).
+        assert price_is_implausible(3.98, anchor=150.0) is True
+
+    def test_absurdly_high_price_rejected(self):
+        assert price_is_implausible(9999.0, anchor=200.0) is True
+
+    def test_genuine_competitive_difference_accepted(self):
+        # Competitor half our price — legitimate undercut, must NOT be rejected.
+        assert price_is_implausible(75.0, anchor=150.0) is False
+        # Competitor double our price — also legitimate.
+        assert price_is_implausible(300.0, anchor=150.0) is False
+
+    def test_no_anchor_never_rejects(self):
+        assert price_is_implausible(3.98, anchor=None) is False
+        assert price_is_implausible(3.98, anchor=0) is False
+
+    def test_none_price_never_rejects(self):
+        assert price_is_implausible(None, anchor=150.0) is False
 
 
 class TestHighConfidence:

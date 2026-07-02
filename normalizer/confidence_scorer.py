@@ -5,6 +5,24 @@ from scrapers.base import ScrapeResult
 # price picked up instead of the unit price) rather than a genuine price move.
 HISTORY_DEVIATION_THRESHOLD = 5.0
 
+# Beyond this factor from a *trusted* anchor (the SKU's own our_price, or its
+# recent median) a qty=1 price is almost certainly an extraction error — e.g. a
+# $3.98 accessory/recommendation price scraped for a $150 product — and is
+# rejected outright rather than merely down-weighted. Kept deliberately wide so
+# genuine competitive differences (a competitor half or double our price) are
+# never rejected; only gross, obviously-wrong values are.
+GROSS_DEVIATION_FACTOR = 20.0
+
+
+def price_is_implausible(price: float | None, anchor: float | None) -> bool:
+    """True when ``price`` deviates from a trusted ``anchor`` by more than
+    GROSS_DEVIATION_FACTOR in either direction. Returns False when there is no
+    usable anchor (nothing to compare against yet)."""
+    if price is None or not anchor or anchor <= 0:
+        return False
+    ratio = price / anchor
+    return ratio > GROSS_DEVIATION_FACTOR or ratio < 1.0 / GROSS_DEVIATION_FACTOR
+
 
 def compute_confidence(
     result: ScrapeResult,
