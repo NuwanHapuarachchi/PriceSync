@@ -91,3 +91,33 @@ variable "elasticache_engine_version" {
   type    = string
   default = "7.1"
 }
+
+# Torch Labs + app secrets. Supplied via infra/secrets.auto.tfvars, which is
+# materialized from a GitLab CI/CD "File" variable — never committed. See
+# infra/secrets.auto.tfvars.example for the expected format.
+variable "torch_username" {
+  type      = string
+  sensitive = true
+}
+variable "torch_password" {
+  type      = string
+  sensitive = true
+}
+variable "torch_api_key" {
+  type      = string
+  sensitive = true
+}
+variable "torch_host_isp" { type = string }
+variable "torch_port_isp" { type = string }
+variable "torch_isp_username" {
+  type      = string
+  sensitive = true
+}
+variable "torch_isp_password" {
+  type      = string
+  sensitive = true
+}
+variable "secret_key" {
+  type      = string
+  sensitive = true
+}

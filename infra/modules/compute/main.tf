@@ -23,6 +23,33 @@ variable "postgres_password" {
 }
 variable "redis_url" { type = string }
 
+variable "torch_username" {
+  type      = string
+  sensitive = true
+}
+variable "torch_password" {
+  type      = string
+  sensitive = true
+}
+variable "torch_api_key" {
+  type      = string
+  sensitive = true
+}
+variable "torch_host_isp" { type = string }
+variable "torch_port_isp" { type = string }
+variable "torch_isp_username" {
+  type      = string
+  sensitive = true
+}
+variable "torch_isp_password" {
+  type      = string
+  sensitive = true
+}
+variable "secret_key" {
+  type      = string
+  sensitive = true
+}
+
 resource "aws_security_group" "pricesync" {
   name   = "pricesync-sg-${var.env}"
   vpc_id = var.vpc_id
@@ -139,13 +166,21 @@ resource "aws_instance" "pricesync_mvp" {
   }
 
   user_data = templatefile("${path.module}/user-data.sh.tpl", {
-    postgres_host     = var.postgres_host
-    postgres_port     = var.postgres_port
-    postgres_db       = var.postgres_db
-    postgres_user     = var.postgres_user
-    postgres_password = var.postgres_password
-    redis_url         = var.redis_url
-    environment       = var.env
+    postgres_host      = var.postgres_host
+    postgres_port      = var.postgres_port
+    postgres_db        = var.postgres_db
+    postgres_user      = var.postgres_user
+    postgres_password  = var.postgres_password
+    redis_url          = var.redis_url
+    environment        = var.env
+    torch_username     = var.torch_username
+    torch_password     = var.torch_password
+    torch_api_key      = var.torch_api_key
+    torch_host_isp     = var.torch_host_isp
+    torch_port_isp     = var.torch_port_isp
+    torch_isp_username = var.torch_isp_username
+    torch_isp_password = var.torch_isp_password
+    secret_key         = var.secret_key
   })
 
   user_data_replace_on_change = true

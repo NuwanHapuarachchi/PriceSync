@@ -67,6 +67,15 @@ module "compute" {
   postgres_user     = module.database.username
   postgres_password = module.database.password
   redis_url         = module.cache.redis_url
+
+  torch_username     = var.torch_username
+  torch_password     = var.torch_password
+  torch_api_key      = var.torch_api_key
+  torch_host_isp     = var.torch_host_isp
+  torch_port_isp     = var.torch_port_isp
+  torch_isp_username = var.torch_isp_username
+  torch_isp_password = var.torch_isp_password
+  secret_key         = var.secret_key
 }
 
 resource "aws_security_group_rule" "rds_from_app" {

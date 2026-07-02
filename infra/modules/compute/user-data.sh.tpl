@@ -36,11 +36,14 @@ POSTGRES_PORT=${postgres_port}
 REDIS_URL=${redis_url}
 ENVIRONMENT=${environment}
 S3_EVIDENCE_BUCKET=pricesync-evidence-${environment}
-# Add Torch Labs credentials after provisioning:
-# TORCH_USERNAME=your_username
-# TORCH_PASSWORD=your_password
-# TORCH_API_KEY=your_api_key
-# SECRET_KEY=your_secret_key_32_chars_minimum
+TORCH_USERNAME=${torch_username}
+TORCH_PASSWORD=${torch_password}
+TORCH_API_KEY=${torch_api_key}
+TORCH_HOST_ISP=${torch_host_isp}
+TORCH_PORT_ISP=${torch_port_isp}
+TORCH_ISP_USERNAME=${torch_isp_username}
+TORCH_ISP_PASSWORD=${torch_isp_password}
+SECRET_KEY=${secret_key}
 ENVEOF
 chmod 600 /opt/pricesync/.env
 chown ec2-user:ec2-user /opt/pricesync/.env

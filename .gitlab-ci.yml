@@ -81,6 +81,8 @@ docker_build:
     - cd infra
     - export TF_VAR_env="$[[ inputs.deploy_env ]]"
     - export TF_VAR_aws_region="${AWS_DEFAULT_REGION}"
+    - test -n "${TF_SECRETS_FILE:-}" || (echo "TF_SECRETS_FILE CI/CD file variable is required (Torch creds + SECRET_KEY, see infra/secrets.auto.tfvars.example)." && exit 1)
+    - cp "$TF_SECRETS_FILE" ./secrets.auto.tfvars
     - terraform init -reconfigure
 
 terraform_validate:
