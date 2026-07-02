@@ -136,6 +136,11 @@ async def scrape(
     # SS-3a fix: use structured proxy dict with separate server/username/password
     if proxy_config and username:
         launch_kwargs["proxy"] = proxy_config.playwright_dict
+        # Torch's ISP/residential proxies don't reliably relay HTTP/2 ALPN
+        # negotiation over the CONNECT tunnel, which Chromium surfaces as
+        # net::ERR_HTTP2_PROTOCOL_ERROR instead of falling back on its own.
+        # Force HTTP/1.1 whenever we're going through a proxy.
+        launch_kwargs["args"] = ["--disable-http2"]
 
     user_agent, viewport = pick_fingerprint()
     start = time.time()
