@@ -19,7 +19,11 @@ selectolax>=0.3.21
 tldextract>=5.1.0
 httpx>=0.27.0
 # SS-1: Playwright and Camoufox for tier 2/3 scraping
-playwright>=1.44.0
+# Playwright is capped <1.60: 1.60+ ships a driver that crashes Camoufox 0.4.11's
+# Firefox at new_page (setDefaultViewport "isMobile" rejected) and on the first
+# pageError event ("Cannot read properties of undefined (reading 'url')"), breaking
+# every tier-3 scrape. See daijro/camoufox#617. 1.59.0 verified working (200 OK).
+playwright>=1.44.0,<1.60
 camoufox[geoip]>=0.4.0
 
 # ML
