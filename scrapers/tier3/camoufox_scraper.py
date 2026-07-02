@@ -58,6 +58,15 @@ async def scrape(
         # exit IP, which reduces fingerprint-based blocking (Camoufox warns when a
         # proxy is set without it). Requires the camoufox[geoip] extra (installed).
         launch_kwargs["geoip"] = True
+        # Torch's ISP/residential proxies don't reliably relay HTTP/2 ALPN
+        # negotiation over the CONNECT tunnel, which Firefox surfaces as a
+        # protocol error (same root cause as the Chromium --disable-http2 fix
+        # in tier2). Force HTTP/1.1 whenever we're going through a proxy.
+        launch_kwargs["firefox_user_prefs"] = {
+            "network.http.http2.enabled": False,
+            "network.http.spdy.enabled": False,
+            "network.http.spdy.enabled.http2": False,
+        }
 
     start = time.time()
     try:
