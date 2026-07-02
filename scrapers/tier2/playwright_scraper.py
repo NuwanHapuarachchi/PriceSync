@@ -23,6 +23,7 @@ from proxy.proxy_builder import (
     build_sticky_proxy,
     isp_gateway_configured,
 )
+from proxy.proxy_lock import acquire_isp_lock, release_isp_lock
 from proxy.session_manager import SessionManager
 from scrapers.base import ScrapeResult
 from scrapers.captcha_signals import detect_captcha
@@ -138,6 +139,15 @@ async def scrape(
 
     user_agent, viewport = pick_fingerprint()
     start = time.time()
+
+    # The ISP gateway is a single fixed IP with (typically) one concurrent
+    # connection slot. Serialize isp_sticky requests across workers so we
+    # don't collide with another worker's session and get a spurious auth
+    # failure from Torch.
+    isp_lock_token = None
+    if proxy_type == "isp_sticky":
+        isp_lock_token = await acquire_isp_lock()
+
     try:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch(**launch_kwargs)
@@ -199,3 +209,6 @@ async def scrape(
         )
     except Exception as exc:
         return ScrapeResult(url=url, success=False, error=str(exc), tier_used=2)
+    finally:
+        if proxy_type == "isp_sticky":
+            release_isp_lock(isp_lock_token)
