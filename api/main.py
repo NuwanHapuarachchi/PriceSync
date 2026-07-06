@@ -9,7 +9,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import APIKeyHeader
 
 from api.config import settings
-from api.routers import alerts, health, jobs, ml, prices, proxy, screenshots, skus
+from api.routers import (
+    alerts,
+    health,
+    jobs,
+    ml,
+    prices,
+    proxy,
+    schedules,
+    screenshots,
+    skus,
+)
 
 app = FastAPI(title="PriceSync API", version="0.1.0")
 
@@ -58,3 +68,4 @@ app.include_router(jobs.router, prefix=prefix, dependencies=_auth_dep)
 app.include_router(screenshots.router, prefix=prefix, dependencies=_auth_dep)
 app.include_router(ml.router, prefix=prefix, dependencies=_auth_dep)
 app.include_router(proxy.router, prefix=prefix, dependencies=_auth_dep)
+app.include_router(schedules.router, prefix=prefix, dependencies=_auth_dep)

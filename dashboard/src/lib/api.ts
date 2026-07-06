@@ -7,7 +7,18 @@ import type {
   RoutingDecision,
   HealthStatus,
   ScreenshotUrl,
+  CrawlSchedule,
 } from "./types";
+
+export interface ScheduleInput {
+  name: string;
+  sku_id?: string | null;
+  geo?: string | null;
+  frequency_type: "interval" | "daily";
+  interval_minutes?: number | null;
+  time_of_day?: string | null;
+  enabled?: boolean;
+}
 
 // SS-5/F-2 fix: support VITE_API_URL for pointing frontend at cloud backend
 const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
@@ -117,4 +128,29 @@ export function fetchRoutingHistory(limit = 50): Promise<RoutingDecision[]> {
 
 export function fetchHealth(): Promise<HealthStatus> {
   return request("/health");
+}
+
+// ── Schedules ──
+
+export function fetchSchedules(): Promise<CrawlSchedule[]> {
+  return request("/schedules");
+}
+
+export function createSchedule(payload: ScheduleInput): Promise<CrawlSchedule> {
+  return request("/schedules", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateSchedule(
+  id: string,
+  payload: Partial<ScheduleInput>,
+): Promise<CrawlSchedule> {
+  return request(`/schedules/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
+}
+
+export function deleteSchedule(id: string): Promise<void> {
+  return request(`/schedules/${id}`, { method: "DELETE" });
+}
+
+export function runScheduleNow(id: string): Promise<{ enqueued: number }> {
+  return request(`/schedules/${id}/run-now`, { method: "POST" });
 }

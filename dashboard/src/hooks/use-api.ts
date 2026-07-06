@@ -15,6 +15,12 @@ import {
   createSku as createSkuApi,
   deleteSku as deleteSkuApi,
   updateSku as updateSkuApi,
+  fetchSchedules,
+  createSchedule as createScheduleApi,
+  updateSchedule as updateScheduleApi,
+  deleteSchedule as deleteScheduleApi,
+  runScheduleNow as runScheduleNowApi,
+  type ScheduleInput,
 } from "@/lib/api";
 import type { SkuWithPrices, AlertRead, SkuDisplay, AlertDisplay, AlertSeverity, AlertUIType } from "@/lib/types";
 
@@ -284,5 +290,53 @@ export function useDeleteSku() {
   return useMutation({
     mutationFn: (skuId: string) => deleteSkuApi(skuId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["skus"] }),
+  });
+}
+
+// ── Schedules ──
+
+export function useSchedules() {
+  return useQuery({
+    queryKey: ["schedules"],
+    queryFn: fetchSchedules,
+    staleTime: 15_000,
+    retry: 2,
+  });
+}
+
+export function useCreateSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ScheduleInput) => createScheduleApi(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["schedules"] }),
+  });
+}
+
+export function useUpdateSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<ScheduleInput> }) =>
+      updateScheduleApi(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["schedules"] }),
+  });
+}
+
+export function useDeleteSchedule() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteScheduleApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["schedules"] }),
+  });
+}
+
+export function useRunScheduleNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => runScheduleNowApi(id),
+    onSuccess: (data) => {
+      toast.success(`Crawl started — ${data.enqueued} task(s) enqueued`);
+      qc.invalidateQueries({ queryKey: ["schedules"] });
+    },
+    onError: (err: Error) => toast.error(`Run failed: ${err.message}`),
   });
 }

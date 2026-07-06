@@ -9,6 +9,7 @@ celery_app = Celery(
         "workers.tasks.alerts",
         "workers.tasks.ml_retrain",
         "workers.tasks.proxy_credentials",
+        "workers.tasks.schedules",
     ],
 )
 celery_app.config_from_object("workers.celeryconfig")

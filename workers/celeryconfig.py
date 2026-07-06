@@ -51,4 +51,9 @@ beat_schedule = {
         "task": "workers.tasks.proxy_credentials.refresh_proxy_credentials",
         "schedule": crontab(minute="*/15"),
     },
+    # Fire any user-defined crawl schedules that are due (checks every minute).
+    "process-crawl-schedules-every-minute": {
+        "task": "workers.tasks.schedules.process_due_schedules",
+        "schedule": crontab(minute="*"),
+    },
 }

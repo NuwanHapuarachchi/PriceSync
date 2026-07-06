@@ -4,6 +4,7 @@ import {
   Package,
   Bell,
   ListChecks,
+  CalendarClock,
   Network,
   Bot,
   Activity,
@@ -26,6 +27,7 @@ const primary = [
   { title: "SKUs", url: "/skus", icon: Package },
   { title: "Alerts", url: "/alerts", icon: Bell },
   { title: "Crawl Jobs", url: "/jobs", icon: ListChecks },
+  { title: "Schedules", url: "/schedules", icon: CalendarClock },
 ];
 
 const infra = [

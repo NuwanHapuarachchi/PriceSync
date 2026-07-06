@@ -5,6 +5,7 @@ import { Skus } from "@/pages/Skus";
 import { SkuDetail } from "@/pages/SkuDetail";
 import { Alerts } from "@/pages/Alerts";
 import { Jobs } from "@/pages/Jobs";
+import { Schedules } from "@/pages/Schedules";
 import { Proxy } from "@/pages/Proxy";
 import { Scrapers } from "@/pages/Scrapers";
 
@@ -17,6 +18,7 @@ export function App() {
         <Route path="skus/:skuId" element={<SkuDetail />} />
         <Route path="alerts" element={<Alerts />} />
         <Route path="jobs" element={<Jobs />} />
+        <Route path="schedules" element={<Schedules />} />
         <Route path="proxy" element={<Proxy />} />
         <Route path="scrapers" element={<Scrapers />} />
       </Route>

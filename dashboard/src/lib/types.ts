@@ -83,6 +83,20 @@ export interface JobStatus {
 }
 
 
+export interface CrawlSchedule {
+  id: string;
+  name: string;
+  sku_id: string | null; // null = all active SKUs
+  geo: string | null;
+  frequency_type: "interval" | "daily";
+  interval_minutes: number | null;
+  time_of_day: string | null; // "HH:MM" UTC
+  enabled: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  created_at: string;
+}
+
 export interface RiskScore {
   domain: string;
   block_rate: number;
