@@ -8,6 +8,7 @@ import type {
   HealthStatus,
   ScreenshotUrl,
   CrawlSchedule,
+  CompetitorUrlRead,
 } from "./types";
 
 export interface ScheduleInput {
@@ -62,16 +63,47 @@ export function createSku(payload: {
   return request("/skus", { method: "POST", body: JSON.stringify(payload) });
 }
 
-export function updateSku(skuId: string, payload: {
+export interface SkuUpdateInput {
+  internal_sku?: string;
   product_name?: string;
   our_price?: number;
   target_geos?: string[];
-}) {
+}
+
+export function updateSku(skuId: string, payload: SkuUpdateInput) {
   return request(`/skus/${skuId}`, { method: "PATCH", body: JSON.stringify(payload) });
 }
 
 export function deleteSku(skuId: string) {
   return request(`/skus/${skuId}`, { method: "DELETE" });
+}
+
+// ── Competitor URLs ──
+
+export function fetchCompetitorUrls(skuId: string): Promise<CompetitorUrlRead[]> {
+  return request(`/skus/${skuId}/urls`);
+}
+
+export function addCompetitorUrl(
+  skuId: string,
+  payload: { domain: string; url: string; geo?: string },
+): Promise<CompetitorUrlRead> {
+  return request(`/skus/${skuId}/urls`, { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateCompetitorUrl(
+  skuId: string,
+  urlId: string,
+  payload: { url?: string; geo?: string; active?: boolean },
+): Promise<CompetitorUrlRead> {
+  return request(`/skus/${skuId}/urls/${urlId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCompetitorUrl(skuId: string, urlId: string): Promise<void> {
+  return request(`/skus/${skuId}/urls/${urlId}`, { method: "DELETE" });
 }
 
 // ── Alerts ──

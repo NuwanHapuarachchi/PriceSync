@@ -51,8 +51,37 @@ class SkuCreate(BaseModel):
     competitor_urls: list[CompetitorUrlCreate] = Field(default_factory=list)
 
 
+class CompetitorUrlUpdate(BaseModel):
+    """Partial update for a single competitor URL."""
+    url: str | None = None
+    geo: str | None = None
+    active: bool | None = None
+
+    @field_validator("url")
+    @classmethod
+    def validate_url_safe(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        parsed = urlparse(v)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError("Only http and https URLs are allowed")
+        hostname = parsed.hostname or ""
+        # Block internal/private IPs to prevent SSRF (mirrors CompetitorUrlCreate)
+        try:
+            ip = ip_address(hostname)
+            if ip.is_private or ip.is_loopback or ip.is_reserved:
+                raise ValueError("Internal/private IP addresses are not allowed")
+        except ValueError as exc:
+            if "Internal" in str(exc) or "private" in str(exc):
+                raise
+        if not hostname:
+            raise ValueError("URL must have a valid hostname")
+        return v
+
+
 class SkuUpdate(BaseModel):
     """Schema for updating a SKU (partial update)."""
+    internal_sku: str | None = None
     product_name: str | None = None
     our_price: float | None = None
     target_geos: list[str] | None = None
@@ -94,4 +123,5 @@ class SkuWithPrices(BaseModel):
     internal_sku: str
     product_name: str | None = None
     our_price: float | None = None  # CORR-1
+    target_geos: list[str] | None = None
     competitors: list[CompetitorPriceSummary] = Field(default_factory=list)

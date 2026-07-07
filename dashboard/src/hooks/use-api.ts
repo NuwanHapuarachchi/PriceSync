@@ -15,6 +15,11 @@ import {
   createSku as createSkuApi,
   deleteSku as deleteSkuApi,
   updateSku as updateSkuApi,
+  fetchCompetitorUrls,
+  addCompetitorUrl as addCompetitorUrlApi,
+  updateCompetitorUrl as updateCompetitorUrlApi,
+  deleteCompetitorUrl as deleteCompetitorUrlApi,
+  type SkuUpdateInput,
   fetchSchedules,
   createSchedule as createScheduleApi,
   updateSchedule as updateScheduleApi,
@@ -63,6 +68,7 @@ function toSkuDisplay(sku: SkuWithPrices): SkuDisplay {
     status,
     competitors: sku.competitors.length,
     competitorData: sku.competitors,
+    targetGeos: sku.target_geos,
   };
 }
 
@@ -277,11 +283,61 @@ export function useCreateSku() {
 export function useUpdateSku() {
   const qc = useQueryClient();
   return useMutation({
+    mutationFn: ({ skuId, payload }: { skuId: string; payload: SkuUpdateInput }) =>
+      updateSkuApi(skuId, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["skus"] }),
+  });
+}
+
+// ── Competitor URLs ──
+
+export function useCompetitorUrls(skuId: string | undefined) {
+  return useQuery({
+    queryKey: ["competitorUrls", skuId],
+    queryFn: () => fetchCompetitorUrls(skuId!),
+    enabled: !!skuId,
+    staleTime: 15_000,
+  });
+}
+
+export function useAddCompetitorUrl() {
+  const qc = useQueryClient();
+  return useMutation({
     mutationFn: ({ skuId, payload }: {
       skuId: string;
-      payload: { product_name?: string; our_price?: number; target_geos?: string[] };
-    }) => updateSkuApi(skuId, payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["skus"] }),
+      payload: { domain: string; url: string; geo?: string };
+    }) => addCompetitorUrlApi(skuId, payload),
+    onSuccess: (_data, { skuId }) => {
+      qc.invalidateQueries({ queryKey: ["competitorUrls", skuId] });
+      qc.invalidateQueries({ queryKey: ["skus"] });
+    },
+  });
+}
+
+export function useUpdateCompetitorUrl() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ skuId, urlId, payload }: {
+      skuId: string;
+      urlId: string;
+      payload: { url?: string; geo?: string; active?: boolean };
+    }) => updateCompetitorUrlApi(skuId, urlId, payload),
+    onSuccess: (_data, { skuId }) => {
+      qc.invalidateQueries({ queryKey: ["competitorUrls", skuId] });
+      qc.invalidateQueries({ queryKey: ["skus"] });
+    },
+  });
+}
+
+export function useDeleteCompetitorUrl() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ skuId, urlId }: { skuId: string; urlId: string }) =>
+      deleteCompetitorUrlApi(skuId, urlId),
+    onSuccess: (_data, { skuId }) => {
+      qc.invalidateQueries({ queryKey: ["competitorUrls", skuId] });
+      qc.invalidateQueries({ queryKey: ["skus"] });
+    },
   });
 }
 

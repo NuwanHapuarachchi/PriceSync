@@ -20,14 +20,14 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sparkline } from "@/components/sparkline";
-import { useCreateSku, useSkus, useUpdateSku } from "@/hooks/use-api";
+import { useCreateSku, useSkus } from "@/hooks/use-api";
 import type { SkuDisplay } from "@/lib/types";
+import { SkuEditDialog } from "@/components/sku-edit-dialog";
 import { statusColor } from "@/lib/display";
 
 export function Skus() {
   const { data: skus, isLoading, error } = useSkus();
   const createSku = useCreateSku();
-  const updateSku = useUpdateSku();
   const [q, setQ] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [internalSku, setInternalSku] = useState("");
@@ -38,8 +38,6 @@ export function Skus() {
 
   // Edit dialog state
   const [editing, setEditing] = useState<SkuDisplay | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editPrice, setEditPrice] = useState("");
 
   const filtered = (skus ?? []).filter((s) =>
     !q || s.code.toLowerCase().includes(q.toLowerCase()) || s.title.toLowerCase().includes(q.toLowerCase()),
@@ -109,33 +107,6 @@ export function Skus() {
 
   function openEdit(sku: SkuDisplay) {
     setEditing(sku);
-    setEditName(sku.title === sku.code ? "" : sku.title);
-    setEditPrice(sku.ourPrice != null ? String(sku.ourPrice) : "");
-  }
-
-  function submitEdit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editing) return;
-    if (editPrice.trim() && Number.isNaN(Number(editPrice))) {
-      toast.error("Our price must be a number");
-      return;
-    }
-    updateSku.mutate(
-      {
-        skuId: editing.id,
-        payload: {
-          product_name: editName.trim() || undefined,
-          our_price: editPrice.trim() ? Number(editPrice) : undefined,
-        },
-      },
-      {
-        onSuccess: () => {
-          toast.success("SKU updated");
-          setEditing(null);
-        },
-        onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update SKU"),
-      },
-    );
   }
 
   return (
@@ -221,47 +192,7 @@ export function Skus() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit SKU</DialogTitle>
-            <DialogDescription>
-              {editing ? `Update properties for ${editing.code}.` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submitEdit} className="space-y-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-product-name">Product name</Label>
-              <Input
-                id="edit-product-name"
-                value={editName}
-                onChange={(event) => setEditName(event.target.value)}
-                placeholder="NVIDIA GeForce RTX 4090"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-our-price">Our price</Label>
-              <Input
-                id="edit-our-price"
-                type="number"
-                min="0"
-                step="0.01"
-                value={editPrice}
-                onChange={(event) => setEditPrice(event.target.value)}
-                placeholder="1599.99"
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditing(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={updateSku.isPending}>
-                {updateSku.isPending ? "Saving..." : "Save changes"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <SkuEditDialog sku={editing} onClose={() => setEditing(null)} />
 
       <div className="space-y-4 p-6">
         <div className="flex items-center gap-2">

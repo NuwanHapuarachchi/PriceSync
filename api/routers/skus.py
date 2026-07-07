@@ -4,10 +4,12 @@ Fixes CORR-1: adds our_price to create/update.
 Fixes F-11: exposes price_event_id in CompetitorPriceSummary.
 """
 
+from urllib.parse import urlparse
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, selectinload
 
 from api.dependencies import DbSession
@@ -20,6 +22,7 @@ from api.schemas.sku import (
     CompetitorPriceSummary,
     CompetitorUrlCreate,
     CompetitorUrlRead,
+    CompetitorUrlUpdate,
     SkuCreate,
     SkuRead,
     SkuUpdate,
@@ -66,7 +69,15 @@ def update_sku(sku_id: UUID, payload: SkuUpdate, db: DbSession) -> Sku:
     for key, value in update_data.items():
         setattr(sku, key, value)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # internal_sku has a unique constraint — surface a clean 409 instead of a 500
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Another SKU already uses that product ID (internal_sku).",
+        )
     db.refresh(sku)
     return db.scalar(select(Sku).options(selectinload(Sku.competitor_urls)).where(Sku.id == sku.id))
 
@@ -104,6 +115,8 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
     for sku in skus:
         competitors: list[CompetitorPriceSummary] = []
         for curl in sku.competitor_urls:
+            if not curl.active:
+                continue  # hide removed (soft-deleted) competitor URLs
             latest = latest_by_competitor.get(curl.id)
             if latest:
                 competitors.append(
@@ -134,6 +147,7 @@ def list_skus(db: DbSession) -> list[SkuWithPrices]:
                 internal_sku=sku.internal_sku,
                 product_name=sku.product_name,
                 our_price=float(sku.our_price) if sku.our_price is not None else None,  # CORR-1
+                target_geos=sku.target_geos,
                 competitors=competitors,
             )
         )
@@ -192,4 +206,47 @@ def list_competitor_urls(sku_id: UUID, db: DbSession) -> list[CompetitorUrl]:
     sku = db.get(Sku, sku_id)
     if not sku:
         raise HTTPException(status_code=404, detail="SKU not found")
-    return list(db.scalars(select(CompetitorUrl).where(CompetitorUrl.sku_id == sku_id)))
+    return list(
+        db.scalars(
+            select(CompetitorUrl)
+            .where(CompetitorUrl.sku_id == sku_id, CompetitorUrl.active.is_(True))
+        )
+    )
+
+
+@router.patch("/{sku_id}/urls/{url_id}", response_model=CompetitorUrlRead)
+def update_competitor_url(
+    sku_id: UUID, url_id: UUID, payload: CompetitorUrlUpdate, db: DbSession
+) -> CompetitorUrl:
+    """Edit a competitor URL's address, geo, or active flag."""
+    curl = db.get(CompetitorUrl, url_id)
+    if not curl or curl.sku_id != sku_id:
+        raise HTTPException(status_code=404, detail="Competitor URL not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if "url" in update_data and update_data["url"]:
+        # Keep the stored domain consistent with the new URL
+        hostname = urlparse(update_data["url"]).hostname or ""
+        curl.domain = hostname.replace("www.", "", 1) if hostname else curl.domain
+    for key, value in update_data.items():
+        setattr(curl, key, value)
+
+    db.commit()
+    db.refresh(curl)
+    return curl
+
+
+@router.delete("/{sku_id}/urls/{url_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_competitor_url(sku_id: UUID, url_id: UUID, db: DbSession) -> None:
+    """Remove a competitor URL from tracking.
+
+    Soft-delete (active=False) rather than a hard row delete: price_events and
+    request_logs reference this URL without ON DELETE CASCADE, so a hard delete
+    would either raise a FK violation or destroy price history. Deactivating
+    stops future crawls and hides it from the dashboard while preserving history.
+    """
+    curl = db.get(CompetitorUrl, url_id)
+    if not curl or curl.sku_id != sku_id:
+        raise HTTPException(status_code=404, detail="Competitor URL not found")
+    curl.active = False
+    db.commit()

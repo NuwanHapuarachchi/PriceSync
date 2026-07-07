@@ -40,7 +40,16 @@ export interface SkuWithPrices {
   internal_sku: string;
   product_name: string | null;
   our_price: number | null; // CORR-1
+  target_geos: string[] | null;
   competitors: CompetitorPriceSummary[];
+}
+
+export interface CompetitorUrlRead {
+  id: string;
+  domain: string;
+  url: string;
+  geo: string | null;
+  active: boolean;
 }
 
 export interface AlertRead {
@@ -156,6 +165,7 @@ export interface SkuDisplay {
   status: SkuStatus;
   competitors: number;
   competitorData: CompetitorPriceSummary[];
+  targetGeos: string[] | null;
 }
 
 export interface AlertDisplay {
