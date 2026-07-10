@@ -161,6 +161,30 @@ class TestBuildExtractor:
         result = registry.build_extractor("random-shop.example")("<html><body>no parseable price</body></html>")
         assert result["price"] == 42.0
 
+    def test_unknown_domain_llm_wins_over_generic_wrong_grab(self, monkeypatch):
+        # Regression: on an unknown domain generic grabs the first "$N" ($1.99
+        # AppleCare add-on), which is wrong. The LLM must run FIRST and win.
+        monkeypatch.setattr(registry.settings, "llm_extractor_enabled", True)
+        monkeypatch.setattr(
+            registry.llm, "extract",
+            lambda _html: {"price": 249.0, "currency": "USD", "stock_status": "in_stock",
+                           "shipping_cost": None, "quantity": 1.0, "price_breaks": None},
+        )
+        html = "<html><body>AppleCare $1.99/mo. AirPods Pro 2 $249.00. In stock.</body></html>"
+        result = registry.build_extractor("apple.com")(html)  # apple.com is uncovered
+        assert result["price"] == 249.0  # not 1.99 from generic
+
+    def test_unknown_domain_falls_back_to_generic_when_llm_empty(self, monkeypatch):
+        # If the LLM yields nothing (e.g. unavailable), generic is still the safety net.
+        monkeypatch.setattr(registry.settings, "llm_extractor_enabled", True)
+        monkeypatch.setattr(
+            registry.llm, "extract",
+            lambda _html: {"price": None, "currency": None, "stock_status": None,
+                           "shipping_cost": None, "quantity": None, "price_breaks": None},
+        )
+        result = registry.build_extractor("apple.com")("<html><body>Only $19.99 today</body></html>")
+        assert result["price"] == 19.99  # generic fallback
+
     def test_llm_backfills_deterministic_fields(self, monkeypatch):
         monkeypatch.setattr(registry.settings, "llm_extractor_enabled", True)
         # LLM gets the price but not stock; generic found stock from visible text.
