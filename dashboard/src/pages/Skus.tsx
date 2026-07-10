@@ -223,14 +223,14 @@ export function Skus() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="w-[200px]">SKU</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead className="text-right">Min comp</TableHead>
-                  <TableHead className="text-right">Max comp</TableHead>
-                  <TableHead className="text-right">Competitors</TableHead>
-                  <TableHead>Trend</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[60px] text-right">Edit</TableHead>
+                  <TableHead className="w-[200px] text-center">SKU</TableHead>
+                  <TableHead className="text-center">Title</TableHead>
+                  <TableHead className="text-center">Min comp</TableHead>
+                  <TableHead className="text-center">Max comp</TableHead>
+                  <TableHead className="text-center">Competitors</TableHead>
+                  <TableHead className="text-center">Trend</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                  <TableHead className="w-[60px] text-center">Edit</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

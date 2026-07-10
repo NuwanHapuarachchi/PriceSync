@@ -61,7 +61,7 @@ export function Alerts() {
       ) : (
         <div className="grid gap-0 p-6 lg:grid-cols-[420px_1fr]">
           <Card className="overflow-hidden p-0 lg:rounded-r-none">
-            <div className="max-h-[calc(100vh-220px)] overflow-y-auto divide-y divide-border">
+            <div className="max-h-[calc(100vh-220px)] overflow-y-auto divide-y divide-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {list.length === 0 ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">No alerts in this category.</div>
               ) : (
