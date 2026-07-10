@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, Settings2 } from "lucide-react";
+import { Pencil, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
@@ -230,7 +230,7 @@ export function Skus() {
                   <TableHead className="text-center">Competitors</TableHead>
                   <TableHead className="text-center">Trend</TableHead>
                   <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="w-[60px] text-center">Edit</TableHead>
+                  <TableHead className="w-[96px] text-center">Edit</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -260,15 +260,16 @@ export function Skus() {
                     <TableCell>
                       <Badge variant="outline" className={`capitalize text-[10px] ${statusColor(s.status)}`}>{s.status}</Badge>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-center">
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5"
                         aria-label={`Edit ${s.code}`}
                         onClick={() => openEdit(s)}
                       >
-                        <Settings2 className="h-3.5 w-3.5" />
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
                       </Button>
                     </TableCell>
                   </TableRow>
