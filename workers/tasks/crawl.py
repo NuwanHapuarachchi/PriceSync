@@ -27,7 +27,7 @@ from api.models.request_log import RequestLog
 from api.models.sku import Sku
 from api.services.alert_engine import evaluate_alerts
 from api.services.price_normalizer import compute_total_landed, normalize_price
-from extractors.registry import get_extractor
+from extractors.registry import build_extractor
 from ml.features import deterministic_hash
 from normalizer.confidence_scorer import compute_confidence, price_is_implausible
 from proxy.ip_check import get_exit_ip
@@ -183,7 +183,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
 
         domain = tldextract.extract(curl.url).registered_domain
         features = _build_features(domain, geo, db)
-        extractor = get_extractor(domain)
+        extractor = build_extractor(domain)
         result, decision = asyncio.run(
             dispatch(curl.url, geo, session_mgr, features, extractor=extractor)
         )

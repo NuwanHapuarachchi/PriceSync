@@ -108,6 +108,30 @@ class Settings(BaseSettings):
     # Alert thresholds
     price_drop_threshold_pct: float = 5.0
 
+    # --- LLM fallback extractor ---
+    # Last resort in the extraction chain (bespoke → structured → regex → LLM).
+    # Fires only when the deterministic chain returns no price, so cost/latency are
+    # bounded to the long tail of sites without a bespoke/structured extractor.
+    # Provider-agnostic: any OpenAI-compatible chat-completions endpoint works.
+    #   OpenRouter : base=https://openrouter.ai/api/v1        model=tencent/hy3:free
+    #   Gemini     : base=https://generativelanguage.googleapis.com/v1beta/openai
+    #                model=gemini-2.5-flash   (key = Google AI Studio key, AIza...)
+    llm_extractor_enabled: bool = False
+    llm_extractor_base_url: str = "https://openrouter.ai/api/v1"
+    llm_extractor_model: str = "tencent/hy3:free"
+    openrouter_api_key: str = ""  # Bearer token for the OpenAI-compatible endpoint
+    llm_extractor_max_chars: int = 18000   # visible-text budget sent to the model
+    llm_extractor_max_tokens: int = 1500   # generous — reasoning models eat into this
+    llm_extractor_timeout: float = 60.0
+    # Thinking/reasoning control (extraction wants none — it's slow and unnecessary):
+    #   OpenRouter reasoning models: set llm_extractor_disable_reasoning=true
+    #     (sends {"reasoning":{"enabled":false}}), else they burn the whole token
+    #     budget thinking and return empty content.
+    #   Gemini (2.5/3.x Flash think by default): set llm_extractor_reasoning_effort=none
+    #     (sends "reasoning_effort":"none") — cuts latency from ~90s to ~2s.
+    llm_extractor_disable_reasoning: bool = False
+    llm_extractor_reasoning_effort: str = ""  # "", "none", "low", "medium", "high"
+
     @model_validator(mode="after")
     def _check_production_secrets(self) -> "Settings":
         if self.environment.lower() == "production":

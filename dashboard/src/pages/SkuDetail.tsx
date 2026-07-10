@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowLeft, Camera, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowLeft, Camera, ExternalLink, Pencil, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useScreenshotUrl, useSkusRaw, usePriceHistory, useTriggerCrawl } from "@/hooks/use-api";
 import { statusColor } from "@/lib/display";
-import type { PriceEventRead } from "@/lib/types";
+import { SkuEditDialog } from "@/components/sku-edit-dialog";
+import type { PriceEventRead, SkuDisplay, SkuStatus } from "@/lib/types";
 
 function EvidenceCard({ event }: { event: PriceEventRead }) {
   const { data, isLoading, isError } = useScreenshotUrl(event.id);
@@ -54,6 +55,7 @@ export function SkuDetail() {
   const { data: priceHistory, isLoading: historyLoading } = usePriceHistory(skuId);
   const triggerCrawl = useTriggerCrawl();
   const [activeTab, setActiveTab] = useState("history");
+  const [editOpen, setEditOpen] = useState(false);
 
   const sku = skus?.find((s) => s.sku_id === skuId);
 
@@ -88,7 +90,24 @@ export function SkuDetail() {
     .sort()
     .pop();
   const isStale = latestScrape ? Date.now() - new Date(latestScrape).getTime() > 24 * 60 * 60 * 1000 : true;
-  const status = sku.competitors.length === 0 ? "paused" : isStale ? "stale" : "healthy";
+  const status: SkuStatus = sku.competitors.length === 0 ? "paused" : isStale ? "stale" : "healthy";
+
+  // Shape the raw SKU into the SkuDisplay the shared edit dialog expects.
+  const editSku: SkuDisplay = {
+    id: sku.sku_id,
+    code: sku.internal_sku,
+    title: sku.product_name ?? sku.internal_sku,
+    minComp,
+    maxComp,
+    avgComp: null,
+    ourPrice: sku.our_price,
+    delta: null,
+    lastCheck: latestScrape ?? null,
+    status,
+    competitors: sku.competitors.length,
+    competitorData: sku.competitors,
+    targetGeos: sku.target_geos,
+  };
 
   // Price history chart data
   const chartData = (priceHistory ?? []).map((e) => ({
@@ -99,12 +118,16 @@ export function SkuDetail() {
 
   return (
     <div>
+      <SkuEditDialog sku={editOpen ? editSku : null} onClose={() => setEditOpen(false)} />
       <PageHeader
         title={sku.internal_sku}
         description={sku.product_name ?? sku.internal_sku}
         actions={
           <>
             <Link to="/skus"><Button variant="ghost" size="sm"><ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All SKUs</Button></Link>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+            </Button>
             <Button variant="outline" size="sm" onClick={() => setActiveTab("evidence")}>
               <Camera className="mr-1.5 h-3.5 w-3.5" /> Evidence
             </Button>
