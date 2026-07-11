@@ -99,7 +99,7 @@ export function Overview() {
                 <p className="py-8 text-center text-sm text-muted-foreground">No SKUs tracked yet.</p>
               ) : (
                 <div className="divide-y divide-border">
-                  {skus.slice(0, 8).map((sku: SkuDisplay) => (
+                  {skus.slice(0, 12).map((sku: SkuDisplay) => (
                     <div key={sku.id} className="flex items-center gap-3 py-2.5 text-sm">
                       <Badge variant="outline" className={`text-[10px] capitalize ${statusColor(sku.status)}`}>{sku.status}</Badge>
                       <Link to={`/skus/${sku.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">

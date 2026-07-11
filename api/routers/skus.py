@@ -84,7 +84,9 @@ def update_sku(sku_id: UUID, payload: SkuUpdate, db: DbSession) -> Sku:
 
 @router.get("", response_model=list[SkuWithPrices])
 def list_skus(db: DbSession) -> list[SkuWithPrices]:
-    skus = db.scalars(select(Sku).options(selectinload(Sku.competitor_urls))).all()
+    skus = db.scalars(
+        select(Sku).options(selectinload(Sku.competitor_urls)).order_by(Sku.created_at.desc())
+    ).all()
     competitor_url_ids = [curl.id for sku in skus for curl in sku.competitor_urls]
 
     latest_by_competitor: dict[UUID, PriceEvent] = {}
