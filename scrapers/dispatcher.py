@@ -73,7 +73,7 @@ async def dispatch(
     features: dict,
     extractor: Callable[[str], dict] | None = None,
 ) -> tuple[ScrapeResult, dict]:
-    domain = tldextract.extract(url).registered_domain
+    domain = tldextract.extract(url).top_domain_under_public_suffix
     decision = get_routing_decision(features)
 
     if decision["action"] == "abort":

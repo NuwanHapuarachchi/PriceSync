@@ -1,7 +1,11 @@
 from unittest.mock import MagicMock, patch
 
 from scrapers.base import ScrapeResult
-from workers.tasks.crawl import _capture_evidence_screenshot, _mark_blocked_html
+from workers.tasks.crawl import (
+    _capture_evidence_screenshot,
+    _mark_blocked_html,
+    crawl_sku_competitor,
+)
 
 
 def test_blocked_html_is_marked_before_extraction():
@@ -78,3 +82,15 @@ def test_tier1_evidence_screenshot_keeps_clean_page():
             )
             == "screenshots/product.png"
         )
+
+
+def test_bound_crawl_task_updates_job_progress_once_on_normal_return():
+    task_result = {"status": "error", "detail": "competitor_url not found"}
+    with (
+        patch("workers.tasks.crawl._process_crawl", return_value=task_result),
+        patch("api.routers.jobs.update_job_progress") as update_progress,
+    ):
+        result = crawl_sku_competitor.run("sku-id", "url-id", "US", "job-id")
+
+    assert result == task_result
+    update_progress.assert_called_once_with("job-id")

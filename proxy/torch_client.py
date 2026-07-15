@@ -120,10 +120,9 @@ class TorchClient:
             raise TorchAPIError(f"network error calling {method} {url}: {exc}") from exc
 
         if resp.status_code >= 400:
-            # Never log the Authorization header; body may contain useful error text.
-            raise TorchAPIError(
-                f"{method} {url} -> HTTP {resp.status_code}: {resp.text[:300]}"
-            )
+            # Bodies may echo credentials or account details. Keep them out of
+            # exceptions because callers log these messages.
+            raise TorchAPIError(f"{method} {url} -> HTTP {resp.status_code}")
 
         try:
             return resp.json()

@@ -18,3 +18,7 @@ redisdata/
 *.auto.tfvars
 !*.auto.tfvars.example
 .DS_Store
+
+# Local AI/editor working notes and private challenge materials
+.cursor/
+.agents/

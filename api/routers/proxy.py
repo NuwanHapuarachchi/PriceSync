@@ -8,7 +8,7 @@ of mock numbers. Never returns passwords.
 import logging
 
 import redis
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
 
 from api.config import settings
 from proxy.credential_manager import CredentialManager
@@ -29,10 +29,18 @@ def _manager() -> CredentialManager:
 @router.get("/credentials")
 def proxy_credentials() -> dict:
     """Current provisioned proxy sub-users (residential + ISP), masked."""
+    try:
+        credentials = _manager().status()
+    except redis.RedisError as exc:
+        logger.warning("Proxy credential status unavailable: Redis is unhealthy: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Proxy credential status is temporarily unavailable",
+        ) from exc
     return {
         "auto_provision": settings.torch_auto_provision,
         "api_key_configured": bool(settings.torch_api_key),
-        "credentials": _manager().status(),
+        "credentials": credentials,
     }
 
 

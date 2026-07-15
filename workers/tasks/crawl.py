@@ -181,7 +181,7 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
         if not curl:
             return {"status": "error", "detail": "competitor_url not found"}
 
-        domain = tldextract.extract(curl.url).registered_domain
+        domain = tldextract.extract(curl.url).top_domain_under_public_suffix
         features = _build_features(domain, geo, db)
         extractor = build_extractor(domain)
         result, decision = asyncio.run(
@@ -311,14 +311,6 @@ def _process_crawl(sku_id: str, competitor_url_id: str, geo: str, job_id: str | 
         # Single commit for everything (WRK-2)
         db.commit()
 
-        # OPS-1: update job progress in Redis
-        if job_id:
-            try:
-                from api.routers.jobs import update_job_progress
-                update_job_progress(job_id)
-            except Exception:
-                logger.warning("Failed to update job progress for %s", job_id, exc_info=True)
-
         return {
             "status": "ok" if request_log.extraction_success else "failed",
             "price_event_id": price_event_id,
@@ -365,10 +357,12 @@ def crawl_sku_competitor(
                 from api.routers.jobs import update_job_progress
                 update_job_progress(job_id)
             except Exception:
-                pass
+                logger.warning("Failed to update job progress for %s", job_id, exc_info=True)
 
     try:
-        return _process_crawl(sku_id, competitor_url_id, geo, job_id)
+        result = _process_crawl(sku_id, competitor_url_id, geo, job_id)
+        _bump_progress()
+        return result
     except SoftTimeLimitExceeded:
         # WRK-10: a hung scrape hit the soft time limit. Don't retry — a task that
         # hangs once (e.g. bestbuy's redirect loop) will hang again, and retrying
@@ -381,8 +375,10 @@ def crawl_sku_competitor(
         _bump_progress()
         return {"status": "error", "detail": "soft_time_limit_exceeded"}
     except Exception as exc:
-        # OPS-1: update job progress even on failure
-        _bump_progress()
+        # A retry is not completion. Only close out progress once the final
+        # allowed attempt has failed.
+        if self.request.retries >= self.max_retries:
+            _bump_progress()
         raise self.retry(exc=exc)
 
 

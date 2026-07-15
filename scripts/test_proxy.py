@@ -7,7 +7,7 @@ What it proves, cheaply:
      against the IP seen when going through the proxy. This uses only a few KB.
   3. (optional) One real competitor page fetch, if you pass --target URL.
 
-It also prints the RAW create response so we can pin down the exact field names.
+Provisioning responses are deliberately redacted so credentials never reach logs.
 
 Run it INSIDE the worker container (it has the deps installed):
 
@@ -87,15 +87,13 @@ def main() -> int:
             print("    -> Check TORCH_API_KEY, TORCH_RESELLER_BASE_RESIDENTIAL, "
                   "and TORCH_RESIDENTIAL_PRODUCT in .env.")
             return 2
-        print("    RAW create response (paste this to me to pin field names):")
-        print("    " + repr(res.get("_raw")))
         username = res.get("username")
         password = res.get("password")
         print(f"    user_id={res.get('user_id')}  user={_mask(str(username))}  "
               f"data_gb={res.get('data_gb')}")
         if not username or not password:
-            print("    ERROR: response did not contain username/password — "
-                  "the field names differ. Send me the RAW response above.")
+            print("    ERROR: response did not contain username/password. "
+                  "Check the reseller API contract without sharing the raw response.")
             return 2
 
     # --- 2. Build the proxy and prove routing ---------------------------------

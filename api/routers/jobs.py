@@ -69,16 +69,17 @@ def trigger_jobs(payload: JobTriggerRequest, db: DbSession) -> JobStatus:
     else:
         raise HTTPException(status_code=400, detail="Provide sku_ids or set all_active=true")
 
-    for sku_id, competitor_url_id, geo in pairs:
-        crawl_sku_competitor.delay(str(sku_id), str(competitor_url_id), geo or "US", job_id)
-        tasks += 1
+    pairs = list(pairs)
+    tasks = len(pairs)
 
-    # Store job status in Redis with TTL
+    # Create the progress record before publishing tasks. A worker can otherwise
+    # finish before this key exists and its completion update is lost.
     r = _get_redis()
     key = _job_key(job_id)
     created_at = time.time()
+    initial_status = "completed" if tasks == 0 else "enqueued"
     r.hset(key, mapping={
-        "status": "enqueued",
+        "status": initial_status,
         "tasks_total": str(tasks),
         "tasks_done": "0",
         "created_at": str(created_at),
@@ -89,7 +90,21 @@ def trigger_jobs(payload: JobTriggerRequest, db: DbSession) -> JobStatus:
     r.lpush("pricesync:recent_jobs", job_id)
     r.ltrim("pricesync:recent_jobs", 0, 99)
 
-    return JobStatus(job_id=job_id, status="enqueued", tasks_enqueued=tasks, created_at=created_at)
+    try:
+        for sku_id, competitor_url_id, geo in pairs:
+            crawl_sku_competitor.delay(
+                str(sku_id), str(competitor_url_id), geo or "US", job_id
+            )
+    except Exception:
+        r.hset(key, "status", "failed")
+        raise
+
+    return JobStatus(
+        job_id=job_id,
+        status=initial_status,
+        tasks_enqueued=tasks,
+        created_at=created_at,
+    )
 
 
 @router.get("", response_model=list[JobStatus])

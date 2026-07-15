@@ -182,7 +182,7 @@ class CredentialManager:
             )
             if not res.get("username") or not res.get("password"):
                 raise TorchAPIError(
-                    f"residential create returned no credentials: {res.get('_raw')}"
+                    "residential create returned no usable username/password"
                 )
             cred = ProxyCredential(
                 kind=kind,

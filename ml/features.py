@@ -49,7 +49,8 @@ def deterministic_hash(s: str) -> int:
     Uses MD5 (not Python hash() which is randomized per PYTHONHASHSEED).
     Must match the serving-side implementation in crawl.py.
     """
-    return int(hashlib.md5(s.encode()).hexdigest(), 16) % (10**9)
+    # MD5 is used only as a stable feature encoder, never for security.
+    return int(hashlib.md5(s.encode(), usedforsecurity=False).hexdigest(), 16) % (10**9)
 
 
 def load_training_data(engine: Engine, lookback_days: int = 30) -> pd.DataFrame:

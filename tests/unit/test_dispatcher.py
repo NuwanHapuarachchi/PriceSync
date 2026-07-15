@@ -51,19 +51,32 @@ class TestDomainTierHints:
 @pytest.mark.asyncio
 class TestDispatchAbort:
     async def test_ml_abort_returns_failure(self, mock_session_mgr, high_risk_features):
-        result, decision = await dispatch(
-            "https://www.example.com/product",
-            "US",
-            mock_session_mgr,
-            high_risk_features,
-        )
-        if decision["action"] == "abort":
-            assert result.success is False
-            assert "abort" in (result.error or "").lower() or result.tier_used == 0
+        abort_decision = {"action": "abort", "proxy_type": None, "block_risk": 0.95}
+        with patch("scrapers.dispatcher.get_routing_decision", return_value=abort_decision):
+            result, decision = await dispatch(
+                "https://www.example.com/product",
+                "US",
+                mock_session_mgr,
+                high_risk_features,
+            )
+        assert decision == abort_decision
+        assert result.success is False
+        assert "abort" in (result.error or "").lower()
+        assert result.tier_used == 0
 
 
 @pytest.mark.asyncio
 class TestDispatchTierFallback:
+    @pytest.fixture(autouse=True)
+    def enable_tier1_for_tier1_tests(self, monkeypatch):
+        """Keep tier-selection tests independent from the production default.
+
+        Production starts at Tier 2. These tests explicitly exercise the retained
+        Tier 1 path, so pin the setting locally instead of reaching a live Tier 2
+        browser when the environment default changes.
+        """
+        monkeypatch.setattr("scrapers.dispatcher.settings.scraper_min_tier", 1)
+
     async def test_tier1_success_returns_immediately(self, mock_session_mgr, low_risk_features):
         success_result = ScrapeResult(
             url="https://www.newegg.com/product", success=True, tier_used=1

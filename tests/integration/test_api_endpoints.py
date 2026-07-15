@@ -24,6 +24,20 @@ def _db_available() -> bool:
 db_required = pytest.mark.skipif(not _db_available(), reason="PostgreSQL not available")
 
 
+def _services_available() -> bool:
+    """Return true only when the API's PostgreSQL and Redis dependencies are healthy."""
+    try:
+        return client.get("/api/v1/health").status_code == 200
+    except Exception:
+        return False
+
+
+services_required = pytest.mark.skipif(
+    not _services_available(), reason="PostgreSQL and Redis are not available"
+)
+
+
+@services_required
 class TestHealthEndpoint:
     def test_health_returns_200(self):
         response = client.get("/api/v1/health")
@@ -88,11 +102,12 @@ class TestMlEndpoints:
         assert response.status_code == 200
 
 
+@services_required
 class TestProxyEndpoints:
-    def test_proxy_usage_returns_503_without_key(self):
+    def test_proxy_usage_reports_disabled_auto_provisioning(self):
         response = client.get("/api/v1/proxy/usage")
-        # Should return 503 since no Torch API key is configured in test
-        assert response.status_code == 503
+        assert response.status_code == 200
+        assert response.json()["auto_provision"] is False
 
 
 @db_required
