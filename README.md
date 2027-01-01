@@ -409,7 +409,7 @@ Built by **Team ByteForce** for the ProxyMaze '26 Grand Final.
 Repository contributors:
 
 - [Nuwan Dhananjaya Hapuarachchi](https://github.com/NuwanHapuarachchi)
-- HimethW
+- [Himeth Walgampaya](https://github.com/HimethW)
 - Sahas Eashan
 
 ## License
